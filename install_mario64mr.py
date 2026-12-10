@@ -642,20 +642,117 @@ def install_apk_via_lepton(apk, ssh_target, context="dev"):
     subprocess.run(ssh_cmd + [ssh_target, f"rm -f {shlex.quote(remote)}"], capture_output=True)
 
 
+QUEST_ADB_DRIVER = "https://developers.meta.com/horizon/downloads/package/oculus-adb-drivers/"
+
+
+def adb_states():
+    """What adb sees: the state of each device it lists (device, unauthorized, offline, ...)."""
+    out = subprocess.run(["adb", "devices"], capture_output=True, text=True, check=True).stdout
+    return [line.split("\t")[1].strip() for line in out.splitlines()[1:] if "\t" in line]
+
+
+def windows_usb_headsets():
+    """Windows' own view of any Meta headset on USB (vendor ID 2833): (status, name) for each part of it it lists.
+    None when that can't be asked (not Windows, no PowerShell)."""
+    if not MSYS or not shutil.which("powershell.exe"):
+        return None
+    query = ("Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match 'VID_2833' } | "
+             "ForEach-Object { \"$($_.Status)`t$($_.FriendlyName)\" }")
+    try:
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", query],
+                             capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return [tuple(line.split("\t", 1)) for line in out.splitlines() if "\t" in line]
+
+
+def no_headset_help(states):
+    """Why adb has no headset to send to, as far as can be told, and what to do."""
+    if "unauthorized" in states:
+        return ("The headset is connected but hasn't allowed this computer yet. Put it on: it asks to \"Allow USB\n"
+                "debugging\". Tick \"Always allow from this computer\" and press Allow. (No question? Unplug the cable\n"
+                "and plug it in again while wearing it.)")
+    if "offline" in states:
+        return "The headset is connected but not answering: unplug the cable, plug it in again and put it on."
+    lines = ["adb sees no headset. Check, in order:",
+             "  - Developer mode is on (Meta Horizon app on your phone > Devices > Headset settings > Developer mode),",
+             "    and the headset was restarted after turning it on.",
+             "  - The cable carries data, not only power (the one that came with the headset does). Try another USB port.",
+             "  - The headset is on and awake (put it on), and you said Allow to \"Allow USB debugging\".",
+             "  - Nothing else is using adb: close SideQuest, Meta Quest Developer Hub and Android Studio."]
+    usb = windows_usb_headsets()
+    if usb is not None:
+        if not usb:
+            lines.append("Windows doesn't see a Meta headset on USB at all: that's the cable, the port, or the headset asleep.")
+        elif not any(status == "OK" and "adb" in name.lower() for status, name in usb):
+            lines.append("Windows sees the headset but has no working adb driver for it. Install Meta's \"Oculus ADB\n"
+                         f"Drivers\" ({QUEST_ADB_DRIVER}): unzip, right-click android_winusb.inf > Install,\n"
+                         "then unplug the headset and plug it in again.")
+        else:
+            lines.append("Windows sees the headset and its adb driver: it's most likely the Allow question or another app\n"
+                         "using adb (above).")
+        for status, name in usb:
+            lines.append(f"    Windows: {name} ({status})")
+    elif MSYS:
+        lines.append(f"  - On Windows, the headset may need Meta's \"Oculus ADB Drivers\": {QUEST_ADB_DRIVER}")
+    return "\n".join(lines)
+
+
+# What adb install's failure codes mean here; the ones in REPLACEABLE go away by uninstalling the app that's there
+INSTALL_FAILURES = {
+    "INSTALL_FAILED_UPDATE_INCOMPATIBLE": "a Mario 64 MR from somewhere else (signed differently) is already installed",
+    "INSTALL_FAILED_VERSION_DOWNGRADE": "a newer Mario 64 MR is already installed",
+    "INSTALL_FAILED_INSUFFICIENT_STORAGE": "the headset is out of space: delete something and run this again",
+    "INSTALL_FAILED_USER_RESTRICTED": "the headset refused it: put it on and allow the install if it asks",
+    "INSTALL_PARSE_FAILED": "the APK is damaged or incomplete: download it again from the Releases page",
+    "INSTALL_FAILED_NO_MATCHING_ABIS": "this APK isn't for this headset (is it the PICO or Steam Frame one?)",
+}
+REPLACEABLE = ("INSTALL_FAILED_UPDATE_INCOMPATIBLE", "INSTALL_FAILED_VERSION_DOWNGRADE")
+
+
+def install_apk(apk, wait):
+    """adb install, saying what went wrong if it fails; offers to replace an install it can't update."""
+    cmd = ["adb", "install", "-r", "-g", native(apk)]
+    for attempt in range(2):
+        print("+", " ".join(cmd), flush=True)
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        said = (result.stdout + result.stderr).strip()
+        if said:
+            print(said, flush=True)
+        if result.returncode == 0:
+            return
+        code = next((c for c in INSTALL_FAILURES if c in said), None)
+        if attempt == 0 and code in REPLACEABLE and wait:
+            answer = input(f"\nCan't install over it: {INSTALL_FAILURES[code]}.\n"
+                           "Uninstall that one and install this? (Its game files are sent again right after.) [y/N] ")
+            if answer.strip().lower().startswith("y"):
+                run(["adb", "uninstall", PACKAGE])
+                continue
+        if code:
+            sys.exit(f"Installing {apk.name} failed: {INSTALL_FAILURES[code]}."
+                     + (f"\nTo replace it: adb uninstall {PACKAGE}, then run this again." if code in REPLACEABLE else ""))
+        sys.exit(f"Installing {apk.name} failed (adb's message is above). If you report it, include that message.")
+
+
 def push(out, wait=False, apk=None, frame=None, lepton_ssh=None):
     if MSYS:
         # adb is a Windows program: MSYS2 would turn its headset paths (/sdcard/...) into Windows ones
         os.environ["MSYS2_ARG_CONV_EXCL"] = "*"
     if frame:
         connect_frame(frame, wait)
+    tries = 0
     while True:
-        devices = subprocess.run(["adb", "devices"], capture_output=True, text=True, check=True).stdout
-        if "\tdevice" in devices:
+        states = adb_states()
+        if "device" in states:
             break
         if not wait:
-            sys.exit("No headset on adb: connect it (developer mode, USB debugging) and run again with --push")
-        input("\nNo headset found. Connect it with USB (developer mode on), put it on and allow USB debugging,\n"
-              "then press Enter here to send the game to it... ")
+            sys.exit("No headset on adb.\n" + no_headset_help(states) + "\nThen run again with --push.")
+        print("\nNo headset found yet.\n" + no_headset_help(states), flush=True)
+        input("\nPress Enter here to try again (the game is made: nothing is built again)... ")
+        tries += 1
+        if tries % 2 == 0:
+            # a restarted adb finds a driver installed or a cable changed since it started
+            subprocess.run(["adb", "kill-server"], capture_output=True)
     if apk:
         if frame and lepton_ssh:
             install_apk_via_lepton(apk, lepton_ssh)
@@ -667,10 +764,10 @@ def push(out, wait=False, apk=None, frame=None, lepton_ssh=None):
             print("  stubs and the app fails to start XR (xrCreateInstance: XR_ERROR_FILE_ACCESS_ERROR). If that")
             print("  happens, install with Lepton instead (--lepton-install <user@host>, or on the Frame:")
             print(f"  `~/.steam/steam/steamapps/common/Lepton/lepton install_app dev {apk.name}`).", flush=True)
-            run(["adb", "install", "-r", "-g", native(apk)])
+            install_apk(apk, wait)
         else:
             print(f"Installing {apk.name} on the headset...", flush=True)
-            run(["adb", "install", "-r", "-g", native(apk)])
+            install_apk(apk, wait)
     # The app's own folder, made by the app (one made by adb may not be the app's): open it once if needed
     if subprocess.run(["adb", "shell", "ls", DEVICE_FOLDER], capture_output=True).returncode != 0:
         if PACKAGE not in subprocess.run(["adb", "shell", "pm", "list", "packages", PACKAGE], capture_output=True, text=True).stdout:

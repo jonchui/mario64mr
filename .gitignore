@@ -9,3 +9,6 @@ __pycache__/
 
 # Your own art for the disc stage (see native/fullgame/stage_gen.py), kept out of the repo
 native/fullgame/stage/local/
+
+# The 3D page course_view.py makes of a level
+native/fullgame/course_view.html

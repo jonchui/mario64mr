@@ -29,7 +29,7 @@ def write_page(level, page):
         raise SystemExit(result.stderr.strip())
     name = level.stem.replace("-", " ").replace("_", " ").title()
     name = name.replace("&", "&amp;").replace("<", "&lt;")
-    template = (HERE / "course_view.html").read_text()
+    template = (HERE / "course_view.template").read_text()
     page.write_text(template.replace("/*LEVEL*/", result.stdout.strip()).replace("LEVEL_NAME", name))
 
 

@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 import interpolate_at
+import course_gen
 import stage_gen
 
 HERE = Path(__file__).resolve().parent
@@ -262,8 +263,8 @@ def prepare(root, rom, sixty=True, external_data=True):
     hud = original("src/game/hud.c")
     hud = replace_once(hud, '        if (hudDisplayFlags & HUD_DISPLAY_FLAG_TIMER && configHUD) {\n            render_hud_timer();\n        }\n',
                        '        if (hudDisplayFlags & HUD_DISPLAY_FLAG_TIMER && configHUD) {\n            render_hud_timer();\n        }\n'
-                       '        if (configHUD) stage_hud();\n')
-    hud = replace_once(hud, 'void render_hud(void) {\n', 'extern void stage_hud(void);\nvoid render_hud(void) {\n')
+                       '        if (configHUD) stage_hud();\n        if (configHUD) course_hud();\n')
+    hud = replace_once(hud, 'void render_hud(void) {\n', 'extern void stage_hud(void);\nextern void course_hud(void);\nvoid render_hud(void) {\n')
     (root / "src/game/hud.c").write_text(hud)
     # On the disc stage, the Marios' voices (sound bank 2, Mario's) higher, as Mario 128's were (unity_stage.inc.h,
     # stage_voice_pitch)
@@ -506,6 +507,15 @@ def prepare(root, rom, sixty=True, external_data=True):
                   '        CALL_NATIVE(stage_watch),\n'
                   '    END_LOOP(),\n'
                   '};\n')
+    # The side course's rules, stepped before Mario (unity_course.inc.h)
+    behaviors += ('\nextern void course_begin(void);\nextern void course_step(void);\n'
+                  'const BehaviorScript bhvCourse[] = {\n'
+                  '    BEGIN(OBJ_LIST_SPAWNER),\n'
+                  '    CALL_NATIVE(course_begin),\n'
+                  '    BEGIN_LOOP(),\n'
+                  '        CALL_NATIVE(course_step),\n'
+                  '    END_LOOP(),\n'
+                  '};\n')
     (root / "data/behavior_data.c").write_text(behaviors)
     # Out in the room, the stick steers by your head rather than by the game camera (unity_mr.c, unity_stick_yaw)
     mario = original("src/game/mario.c")
@@ -517,9 +527,10 @@ def prepare(root, rom, sixty=True, external_data=True):
         stick, 'atan2s(-controller->stickY, controller->stickX) + unity_stick_yaw(m->area->camera->yaw);')
     # (an NPC Mario goes the way it means to, whichever way the camera faces: unity_marios.inc.h, unity_marios_steer)
     mario = replace_once(mario, '        m->intendedYaw = m->faceAngle[1];\n    }\n}\n',
-                         '        m->intendedYaw = m->faceAngle[1];\n    }\n    unity_marios_steer(m);\n}\n')
+                         '        m->intendedYaw = m->faceAngle[1];\n    }\n    unity_marios_steer(m);\n    course_steer(m);\n}\n')
     mario = replace_once(mario, 'extern s16 unity_stick_yaw(s16);\n',
-                         'extern s16 unity_stick_yaw(s16);\nstruct MarioState;\nextern void unity_marios_steer(struct MarioState *m);\n')
+                         'extern s16 unity_stick_yaw(s16);\nstruct MarioState;\nextern void unity_marios_steer(struct MarioState *m);\n'
+                         'extern void course_steer(struct MarioState *m);\n')
     # (an extra Mario under water leaves the camera as it is: unity_marios.inc.h)
     mario = replace_once(mario, 'void set_submerged_cam_preset_and_spawn_bubbles(struct MarioState *m) {\n',
                          'extern int unity_marios_is_extra_state(struct MarioState *m);\n'
@@ -552,6 +563,11 @@ def prepare(root, rom, sixty=True, external_data=True):
     camera = replace_once(camera, '                gCameraMovementFlags |= CAM_MOVE_ALREADY_ZOOMED_OUT;\n                sZoomAmount = gCameraZoomDist + 400.f;\n#ifndef VERSION_JP\n                play_camera_buzz_if_cdown();\n#endif',
                           '                gCameraMovementFlags |= CAM_MOVE_ALREADY_ZOOMED_OUT;\n                sZoomAmount = gCameraZoomDist + 400.f;\n'
                           '                if (unity_zoom_further()) play_sound_cbutton_down();\n#ifndef VERSION_JP\n                else play_camera_buzz_if_cdown();\n#endif')
+    # The side course is looked at from its side (unity_course.inc.h)
+    camera = replace_once(camera, "void update_camera(struct Camera *c) {\n",
+                          "extern void course_camera(struct Camera *c);\nstatic void update_game_camera(struct Camera *c);\n"
+                          "void update_camera(struct Camera *c) {\n    update_game_camera(c);\n    course_camera(c);\n}\n"
+                          "static void update_game_camera(struct Camera *c) {\n")
     (root / "src/game/camera.c").write_text(camera)
     # A float angle out of range (a Piranha Plant bubble dividing by an animation's length of 0, after its plant
     # changed animation) made (u16) of it undefined: arm64 saturates to 0xFFFFFFFF and indexes a gigabyte past the
@@ -701,7 +717,7 @@ Gfx *geo_offset_klepto_held_object(""")
                        "    unity_note_sky(background, colorIndex);\n    return init_skybox_display_list(player, background, colorIndex);\n}")
     sky = sky.replace('extern int unity_is_mr(void);\n', 'extern int unity_is_mr(void);\nextern void unity_note_sky(int background, int color);\n', 1)
     (root / "src/game/skybox.c").write_text(sky)
-    surface = original("src/engine/surface_load.c") + '\n#include "pc/unity_room.inc.h"\n#include "pc/unity_hands.inc.h"\n#include "pc/unity_room_objects.inc.h"\n#include "pc/unity_spawn.inc.h"\n#include "pc/unity_chest.inc.h"\n#include "pc/unity_marios.inc.h"\n#include "pc/unity_stage.inc.h"\n#include "pc/unity_character.inc.h"\n'
+    surface = original("src/engine/surface_load.c") + '\n#include "pc/unity_room.inc.h"\n#include "pc/unity_hands.inc.h"\n#include "pc/unity_room_objects.inc.h"\n#include "pc/unity_spawn.inc.h"\n#include "pc/unity_chest.inc.h"\n#include "pc/unity_marios.inc.h"\n#include "pc/unity_stage.inc.h"\n#include "pc/unity_course.inc.h"\n#include "pc/unity_character.inc.h"\n'
     surface = 'extern int unity_draw_far(void);\n' + replace_once(surface, "#ifndef NODRAWINGDISTANCE\n    if (marioDist < gCurrentObject->oDrawingDistance) {",
                                                                "#ifndef NODRAWINGDISTANCE\n    if (unity_draw_far() || marioDist < gCurrentObject->oDrawingDistance) {")
     (root / "src/engine/surface_load.c").write_text(surface)
@@ -730,11 +746,16 @@ Gfx *geo_offset_klepto_held_object(""")
     # shape, its mesh and collision made as the game runs (unity_stage.inc.h): the area's own ground is only a floor far
     # below it, to fall towards off its edge. Its
     # pictures are textures in base.zip (stage_gen.pictures: install_mario64mr.py packs them).
+    # The side course: its area 3, the same way, through the pipe beside that one (node 0x33; the course's own are 0x0A,
+    # in, and 0x0B, past its flag). Its mesh, collision and objects are made from course/ridgeway.txt (course_gen.py).
+    course = course_gen.load()
     grounds = "levels/castle_grounds/"
     (root / grounds / "leveldata.c").write_text(original(grounds + "leveldata.c")
-                                                + '#include "levels/castle_grounds/areas/2/stage_disc.inc.c"\n')
+                                                + '#include "levels/castle_grounds/areas/2/stage_disc.inc.c"\n'
+                                                + '#include "levels/castle_grounds/areas/3/course.inc.c"\n')
     (root / grounds / "geo.c").write_text(original(grounds + "geo.c")
-                                          + '#include "levels/castle_grounds/areas/2/stage_disc_geo.inc.c"\n')
+                                          + '#include "levels/castle_grounds/areas/2/stage_disc_geo.inc.c"\n'
+                                          + '#include "levels/castle_grounds/areas/3/course_geo.inc.c"\n')
     header = original(grounds + "header.h")
     header = replace_once(header, "// script\n",
                           "// the disc stage (area 2)\n#define MODEL_STAGE_BOX MODEL_LEVEL_GEOMETRY_04\n"
@@ -746,6 +767,8 @@ Gfx *geo_offset_klepto_held_object(""")
                           "extern const Gfx stage_disc_dl_box_bottom[];\nextern const Gfx stage_disc_dl_box_end[];\nextern const Collision stage_disc_under_collision[];\n"
                           "extern const BehaviorScript bhvStageBox[];\nextern const BehaviorScript bhvStageMosaic[];\n"
                           "extern const BehaviorScript bhvStageDisc[];\n"
+                          "// the side course (area 3)\nextern const GeoLayout course_geo[];\nextern const Gfx course_dl[];\n"
+                          "extern const Collision course_collision[];\nextern const BehaviorScript bhvCourse[];\n"
                           "struct GraphNode;\nGfx *geo_stage_box(s32 callContext, struct GraphNode *node, void *context);\n"
                           "Gfx *geo_stage_disc(s32 callContext, struct GraphNode *node, void *context);\n\n"
                           "// script\n")
@@ -755,6 +778,8 @@ Gfx *geo_offset_klepto_held_object(""")
         JUMP_LINK(script_func_local_1),""", """        WARP_NODE(/*id*/ 0xF1, /*destLevel*/ LEVEL_CASTLE_GROUNDS, /*destArea*/ 0x01, /*destNode*/ 0x03, /*flags*/ WARP_NO_CHECKPOINT),
         OBJECT(/*model*/ MODEL_CASTLE_GROUNDS_WARP_PIPE, /*pos*/ -2400, 260, 4400, /*angle*/ 0, 0, 0, /*behParam*/ 0x00320000, /*beh*/ bhvWarpPipe),
         WARP_NODE(/*id*/ 0x32, /*destLevel*/ LEVEL_CASTLE_GROUNDS, /*destArea*/ 0x02, /*destNode*/ 0x0A, /*flags*/ WARP_NO_CHECKPOINT),
+        OBJECT(/*model*/ MODEL_CASTLE_GROUNDS_WARP_PIPE, /*pos*/ -2400, 260, 3700, /*angle*/ 0, 0, 0, /*behParam*/ 0x00330000, /*beh*/ bhvWarpPipe),
+        WARP_NODE(/*id*/ 0x33, /*destLevel*/ LEVEL_CASTLE_GROUNDS, /*destArea*/ 0x03, /*destNode*/ 0x0A, /*flags*/ WARP_NO_CHECKPOINT),
         JUMP_LINK(script_func_local_1),""")
     script = replace_once(script, """    LOAD_MODEL_FROM_GEO(MODEL_CASTLE_GROUNDS_CANNON_GRILL, castle_grounds_geo_000724),
 """, """    LOAD_MODEL_FROM_GEO(MODEL_CASTLE_GROUNDS_CANNON_GRILL, castle_grounds_geo_000724),
@@ -776,13 +801,27 @@ Gfx *geo_offset_klepto_held_object(""")
         TERRAIN_TYPE(/*terrainType*/ TERRAIN_GRASS),
     END_AREA(),
 
+    AREA(/*index*/ 3, course_geo),
+        OBJECT(/*model*/ MODEL_NONE, /*pos*/ 0, 0, 0, /*angle*/ 0, 0, 0, /*behParam*/ 0x00000000, /*beh*/ bhvCourse),
+""" + course_gen.objects_c(course) + """        WARP_NODE(/*id*/ 0x0A, /*destLevel*/ LEVEL_CASTLE_GROUNDS, /*destArea*/ 0x01, /*destNode*/ 0x33, /*flags*/ WARP_NO_CHECKPOINT),
+        WARP_NODE(/*id*/ 0x0B, /*destLevel*/ LEVEL_CASTLE_GROUNDS, /*destArea*/ 0x01, /*destNode*/ 0x33, /*flags*/ WARP_NO_CHECKPOINT),
+        WARP_NODE(/*id*/ 0xF1, /*destLevel*/ LEVEL_CASTLE_GROUNDS, /*destArea*/ 0x01, /*destNode*/ 0x33, /*flags*/ WARP_NO_CHECKPOINT),
+        TERRAIN(/*terrainData*/ course_collision),
+        SET_BACKGROUND_MUSIC(/*settingsPreset*/ 0x0000, /*seq*/ SEQ_LEVEL_GRASS),
+        TERRAIN_TYPE(/*terrainType*/ TERRAIN_GRASS),
+    END_AREA(),
+
     FREE_LEVEL_POOL(),""")
     (root / grounds / "script.c").write_text(script)
     (root / grounds / "areas/2").mkdir(exist_ok=True)
+    (root / grounds / "areas/3").mkdir(exist_ok=True)
+    (root / grounds / "areas/3/course.inc.c").write_text(course_gen.level_c(course))
+    shutil.copy2(HERE / "course_geo.inc.c", root / grounds / "areas/3/course_geo.inc.c")
+    (root / "src/pc/course_facts.inc.h").write_text(course_gen.facts_h(course))
     (root / "src/pc/stage_mosaic.inc.h").write_text(stage_gen.mosaic_c())
     for name in ("stage_disc.inc.c", "stage_disc_geo.inc.c"):
         shutil.copy2(HERE / name, root / grounds / "areas/2" / name)
-    for name in ("unity_bridge.h", "unity_bridge.c", "unity_mr.c", "unity_room.inc.h", "unity_hands.inc.h", "unity_room_objects.inc.h", "unity_spawn.inc.h", "unity_chest.inc.h", "unity_marios.inc.h", "unity_stage.inc.h", "unity_character.inc.h", "unity_options.h", "unity_options.inc.h"):
+    for name in ("unity_bridge.h", "unity_bridge.c", "unity_mr.c", "unity_room.inc.h", "unity_hands.inc.h", "unity_room_objects.inc.h", "unity_spawn.inc.h", "unity_chest.inc.h", "unity_marios.inc.h", "unity_stage.inc.h", "unity_course.inc.h", "unity_character.inc.h", "unity_options.h", "unity_options.inc.h"):
         shutil.copy2(HERE / name, root / "src/pc" / name)
     (root / "baserom.us.z64").write_bytes(rom)
     # Sequence zero is authored as data-only assembly upstream. Read its exact

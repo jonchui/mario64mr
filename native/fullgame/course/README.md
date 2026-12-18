@@ -1,0 +1,27 @@
+# Side-course levels
+
+A level is a text file. Put it in the game's `sm64/courses` folder and go in the pipe nearer the castle.
+
+```
+; a comment
+..........ooo
+.S..............F..E
+####################
+```
+
+| | | | |
+|---|---|---|---|
+| `#` earth | `=` plank | `o` coin | `g` Goomba |
+| `S` pipe in | `F` flag | `E` pipe out | `.` nothing |
+
+- One each of `S`, `F` and `E`. A blank line starts the next section, to the right.
+- At most 5 sections, each up to 20 wide and 24 high. Each section's third column must be ground (its checkpoint).
+- Files are played in order of name, then Ridgeway. Clear one and go in again for the next. A new or changed file comes
+  first, with no restart. If one can't be played, Ridgeway is, and `courses/errors.log` says why.
+
+See one in 3D first, or why it can't be played: `python3 native/fullgame/course_view.py level.txt`
+
+Onto the headset:
+
+- **Quest**: `adb push level.txt /sdcard/Android/data/com.lucasmartinic.mario64mr/files/sm64/courses/`
+- **Vision Pro**: in the Files app, On My Apple Vision Pro › Mario 64 MR › sm64 › courses

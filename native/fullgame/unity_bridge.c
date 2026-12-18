@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include "unity_bridge.h"
 #include "gfx/gfx_cc.h"
 #include "cliopts.h"
@@ -235,10 +236,17 @@ void unity_set_projection(const float *matrix) { memcpy(projection,matrix,sizeof
 int unity_is_mr(void) { return mr_geometry; }
 /* (Graphics > Diorama: the whole level, or only what's near Mario, as the game draws it) */
 int unity_draw_far(void) { return draw_far && gUnityOptions[UNITY_OPT_DIORAMA]; }
+/* Where the side course's levels go (unity_course.inc.h), there from the start to be found */
+static void course_make_folder(const char *save_path) {
+    char folder[1200];
+    snprintf(folder,sizeof(folder),"%s/courses",save_path);
+    mkdir(folder,0775);
+}
 EXPORT int sm64unity_init(const char *save_path) {
     if (initialized) return 1;
     if (!save_path || strlen(save_path) >= sizeof(gCLIOpts.SavePath)) return 0;
     snprintf(gCLIOpts.SavePath,sizeof(gCLIOpts.SavePath),"%s",save_path);
+    course_make_folder(save_path);
     main_func(); initialized=1; return bridge_error == 0;
 }
 EXPORT int sm64unity_tick(uint16_t pad, int8_t x, int8_t y) {

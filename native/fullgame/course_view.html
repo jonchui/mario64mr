@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEVEL_NAME in 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #9ccbe8; font: 15px/1.4 system-ui, sans-serif; color: #17303f; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  header { position: fixed; top: 16px; left: 20px; pointer-events: none; }
+  h1 { margin: 0; font-size: 22px; }
+  p { margin: 2px 0 0; }
+  nav { position: fixed; left: 20px; right: 20px; bottom: 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: #17303f; color: #fff; cursor: pointer; }
+  button[aria-pressed="true"] { background: #b8471b; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #fff; }
+  label { flex: 1 1 200px; display: flex; gap: 10px; align-items: center; }
+  input { flex: 1; min-width: 80px; accent-color: #b8471b; }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="The level in 3D"></canvas>
+<header><h1>LEVEL_NAME</h1><p id="help">Drag to turn, scroll or pinch to zoom, arrow keys to move along</p></header>
+<nav>
+  <button id="play" aria-pressed="false">Side view</button>
+  <button id="tour" aria-pressed="false">Fly through</button>
+  <label>Along <input id="along" type="range" min="0" max="1000" value="80"></label>
+</nav>
+<script>
+const level = /*LEVEL*/;
+const canvas = document.getElementById("view");
+const gl = canvas.getContext("webgl2", { antialias: true });
+const along = document.getElementById("along"), playButton = document.getElementById("play"), tourButton = document.getElementById("tour");
+const FIELD = Math.PI / 4, SKY = [0.612, 0.796, 0.91], TOUR_SPEED = 900;
+const vertices = [];
+
+function corner(x, y, z, color) { vertices.push(x, y, z, color[0] / 255, color[1] / 255, color[2] / 255); }
+function quad(points, color) { for (const i of [0, 1, 2, 0, 2, 3]) corner(...points[i], color); }
+function shaded(color, amount) { return color.map(c => Math.min(255, c * amount)); }
+
+/* A round thing: rings of [height, radius], flattened by `depth` from front to back */
+function lathe(x, y, z, rings, color, depth = 1, sides = 16) {
+  for (let r = 0; r + 1 < rings.length; r++) {
+    for (let i = 0; i < sides; i++) {
+      const point = (ring, k) => {
+        const turn = 2 * Math.PI * k / sides;
+        return [x + Math.sin(turn) * ring[1], y + ring[0], z + Math.cos(turn) * ring[1] * depth];
+      };
+      const light = 0.78 + 0.22 * Math.cos(2 * Math.PI * (i + 0.5) / sides - 0.6);
+      quad([point(rings[r], i), point(rings[r], i + 1), point(rings[r + 1], i + 1), point(rings[r + 1], i)], shaded(color, light));
+    }
+  }
+}
+function ball(x, y, z, width, height, color, depth = 1) {
+  const rings = [];
+  for (let i = 0; i <= 8; i++) rings.push([-Math.cos(Math.PI * i / 8) * height, Math.sin(Math.PI * i / 8) * width]);
+  lathe(x, y, z, rings, color, depth);
+}
+
+/* Stand-ins: the game draws its own models for these */
+const standIns = {
+  o: (x, y) => ball(x, y + 75, 0, 34, 42, [250, 204, 40], 0.25),
+  g: (x, y) => { ball(x, y + 70, 0, 52, 40, [150, 84, 44]); ball(x, y + 28, 0, 28, 28, [236, 202, 156]); },
+  S: pipe, E: pipe,
+};
+function pipe(x, y) {
+  lathe(x, y, 0, [[0, 66], [130, 66], [130, 82], [190, 82], [190, 60], [120, 60], [120, 0]], [60, 170, 70]);
+}
+
+for (let i = 0; i < level.quads.length; i += 24) {
+  for (const k of [0, 1, 2, 0, 2, 3]) {
+    const q = level.quads, at = i + k * 6;
+    corner(q[at], q[at + 1], q[at + 2], [q[at + 3], q[at + 4], q[at + 5]]);
+  }
+}
+for (const [kind, x, y] of level.things) standIns[kind](x, y);
+
+function shader(type, source) {
+  const made = gl.createShader(type);
+  gl.shaderSource(made, source);
+  gl.compileShader(made);
+  if (!gl.getShaderParameter(made, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(made));
+  return made;
+}
+const program = gl.createProgram();
+gl.attachShader(program, shader(gl.VERTEX_SHADER, `#version 300 es
+in vec3 at; in vec3 color; uniform mat4 view; out vec3 shade; out float away;
+void main() { gl_Position = view * vec4(at, 1.0); shade = color; away = gl_Position.w; }`));
+gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float; in vec3 shade; in float away; uniform vec3 sky; out vec4 pixel;
+void main() { pixel = vec4(mix(shade, sky, clamp((away - 5000.0) / 22000.0, 0.0, 0.55)), 1.0); }`));
+gl.linkProgram(program);
+gl.useProgram(program);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
+["at", "color"].forEach((name, i) => {
+  const place = gl.getAttribLocation(program, name);
+  gl.enableVertexAttribArray(place);
+  gl.vertexAttribPointer(place, 3, gl.FLOAT, false, 24, i * 12);
+});
+gl.enable(gl.DEPTH_TEST);
+gl.clearColor(...SKY, 1);
+gl.uniform3fv(gl.getUniformLocation(program, "sky"), SKY);
+
+const start = { turn: -0.55, tilt: 0.32, away: 4300 };
+const camera = { ...start };
+let touring = false, last = 0;
+
+function multiply(a, b) {
+  const out = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) out[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+  return out;
+}
+function viewMatrix(aspect) {
+  const near = 40, far = 40000, f = 1 / Math.tan(FIELD / 2);
+  const projection = [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0];
+  const ct = Math.cos(camera.turn), st = Math.sin(camera.turn), cx = Math.cos(camera.tilt), sx = Math.sin(camera.tilt);
+  const right = [ct, 0, -st], back = [st * cx, sx, ct * cx], up = [-st * sx, cx, -ct * sx];
+  const focus = [level.left + level.width * along.value / 1000, 330, 0];
+  const eye = focus.map((k, i) => k + back[i] * camera.away);
+  const dot = a => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]);
+  return multiply(projection, [right[0], up[0], back[0], 0, right[1], up[1], back[1], 0, right[2], up[2], back[2], 0,
+                               dot(right), dot(up), dot(back), 1]);
+}
+function draw(now) {
+  const scale = Math.min(devicePixelRatio || 1, 2), width = Math.round(innerWidth * scale), height = Math.round(innerHeight * scale);
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+  if (touring) {
+    along.value = Number(along.value) + TOUR_SPEED * Math.min(0.1, (now - last) / 1000) / level.width * 1000;
+    if (Number(along.value) >= 1000) setTour(false);
+  }
+  last = now;
+  gl.viewport(0, 0, width, height);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(gl.getUniformLocation(program, "view"), false, viewMatrix(width / height));
+  gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 6);
+  requestAnimationFrame(draw);
+}
+
+function setSide(on) {
+  Object.assign(camera, on ? { turn: 0, tilt: 0.2, away: 2000 } : start);
+  playButton.setAttribute("aria-pressed", on);
+}
+function setTour(on) {
+  touring = on;
+  if (on && Number(along.value) > 980) along.value = 0;
+  tourButton.setAttribute("aria-pressed", on);
+}
+playButton.onclick = () => setSide(playButton.getAttribute("aria-pressed") !== "true");
+tourButton.onclick = () => setTour(!touring);
+along.onpointerdown = () => setTour(false);
+
+const zoom = by => { camera.away = Math.min(16000, Math.max(700, camera.away * by)); };
+const fingers = new Map();
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); };
+canvas.onpointermove = e => {
+  const finger = fingers.get(e.pointerId);
+  if (!finger) return;
+  const before = fingers.size === 2 ? spread() : 0;
+  const dx = e.clientX - finger.x, dy = e.clientY - finger.y;
+  finger.x = e.clientX; finger.y = e.clientY;
+  if (fingers.size === 2) { zoom(before / Math.max(1, spread())); return; }
+  camera.turn -= dx * 0.006;
+  camera.tilt = Math.min(1.5, Math.max(-0.1, camera.tilt + dy * 0.005));
+  playButton.setAttribute("aria-pressed", false);
+};
+canvas.onpointerup = canvas.onpointercancel = e => fingers.delete(e.pointerId);
+canvas.addEventListener("wheel", e => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+addEventListener("keydown", e => {
+  if (e.target === along || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+  setTour(false);
+  along.value = Number(along.value) + (e.key === "ArrowRight" ? 12 : -12);
+});
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

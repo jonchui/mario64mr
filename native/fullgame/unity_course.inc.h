@@ -1,13 +1,17 @@
-/* The side course (Castle Grounds' area 3: course_gen.py, course/ridgeway.txt): its rules. Included after
- * unity_stage.inc.h (in surface_load.c).
+/* The side course (Castle Grounds' area 3): its level, from a text file as Mario goes in (course_level.h), and its
+ * rules. Included after unity_stage.inc.h (in surface_load.c).
  *
+ * - The levels are the .txt files in the save folder's courses folder, then Ridgeway, built in. Clear one and go
+ *   in again for the next; one just put there, or changed, comes first.
  * - Mario keeps to the line z = 0: the stick's left and right are the course's, and he faces one or the other.
  * - The game's camera looks at it from the side, and stands back while he's in the air, so that the ground he
  *   left and the ground ahead stay in view (course_camera).
  * - Fallen off, he's back at the last checkpoint he reached, a wedge of health the less.
  * - Past the flag, the course is cleared: its jingle, and his time on the HUD. */
 #include "game/camera.h"
-#include "pc/course_facts.inc.h"
+#include "pc/course_level.h"
+#include "pc/cliopts.h"
+#include "model_ids.h"
 extern void play_course_clear(void); /* (audio/external.c) */
 
 #define COURSE_AREA 3
@@ -28,12 +32,19 @@ extern void play_course_clear(void); /* (audio/external.c) */
 #define COURSE_CAMERA_EASE_IN 0.08f
 #define COURSE_CAMERA_EASE_HEIGHT 0.2f
 #define COURSE_STEPS_A_SECOND 30
+#define COURSE_TITLE_STEPS 90
+#define COURSE_OBJECTS_MOST 200
+#define COURSE_QUADS_A_LOAD 8 /* (32 vertices, what one gsSPVertex loads) */
+#define COURSE_EDGE 8000
+#define COURSE_UNDER_Y -6000
+#define COURSE_COIN_LIFT 40
 
 static struct {
     int checkpoint;
     int steps;
     int cleared;
     int falls;
+    int shown; /* (steps the level's title has been up) */
     struct {
         int placed; /* (0: the next view is cut to, not eased to) */
         int hold;
@@ -42,6 +53,19 @@ static struct {
         float height; /* (what it looks at, eased) */
     } camera;
 } course;
+
+static struct CourseLevel course_level;
+static struct CourseMesh course_mesh;
+static int course_number, course_file_failed;
+static struct SpawnInfo course_spawns[COURSE_OBJECTS_MOST];
+static Vtx course_vertices[COURSE_QUADS_MOST * 4];
+Gfx course_dl[COURSE_QUADS_MOST * 2 + 16];
+/* (nothing yet as the castle's script runs, which copies it: course_open gives the area the level's own) */
+Collision course_collision[(COURSE_SOLIDS_MOST + 1) * (4 * 3 + 2 * 3) + 8] = { COL_END() };
+
+const struct CourseLevel *course_current(void) { return &course_level; }
+int course_level_number(void) { return course_number; }
+int course_level_failed(void) { return course_file_failed; }
 
 static int course_here(void) { return gCurrLevelNum == LEVEL_CASTLE_GROUNDS && gCurrAreaIndex == COURSE_AREA; }
 int course_cleared(void) { return course.cleared; }
@@ -120,8 +144,119 @@ void course_camera(struct Camera *c) {
     c->yaw = c->nextYaw = gLakituState.yaw = gLakituState.nextYaw = 0;
 }
 
+/* The mesh's display list */
+static void course_make_dl(void) {
+    Gfx *g = course_dl;
+    gDPPipeSync(g++);
+    gSPClearGeometryMode(g++, G_LIGHTING);
+    gSPTexture(g++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF);
+    gDPSetCombineMode(g++, G_CC_SHADE, G_CC_SHADE);
+    for (int i = 0; i < course_mesh.quad_count; i++) {
+        const struct CourseQuad *quad = &course_mesh.quads[i];
+        for (int k = 0; k < 4; k++) {
+            Vtx vertex = { { { quad->at[k][0], quad->at[k][1], quad->at[k][2] }, 0, { 0, 0 },
+                             { quad->color[k][0], quad->color[k][1], quad->color[k][2], 255 } } };
+            course_vertices[i * 4 + k] = vertex;
+        }
+        int in_load = i % COURSE_QUADS_A_LOAD;
+        if (in_load == 0) {
+            int left = course_mesh.quad_count - i;
+            int count = left < COURSE_QUADS_A_LOAD ? left : COURSE_QUADS_A_LOAD;
+            gSPVertex(g++, course_vertices + i * 4, count * 4, 0);
+        }
+        int v = in_load * 4;
+        gSP2Triangles(g++, v, v + 1, v + 2, 0, v, v + 2, v + 3, 0);
+    }
+    gDPPipeSync(g++);
+    gSPSetGeometryMode(g++, G_LIGHTING);
+    gSPEndDisplayList(g++);
+}
+
+/* Its collision, and a floor far under it to fall towards */
+static void course_make_collision(void) {
+    static const s16 under[4][3] = {
+        { -COURSE_EDGE, COURSE_UNDER_Y, COURSE_EDGE }, { COURSE_EDGE, COURSE_UNDER_Y, COURSE_EDGE },
+        { COURSE_EDGE, COURSE_UNDER_Y, -COURSE_EDGE }, { -COURSE_EDGE, COURSE_UNDER_Y, -COURSE_EDGE },
+    };
+    int quads = course_mesh.solid_count + 1;
+    Collision *c = course_collision;
+    *c++ = COL_INIT();
+    *c++ = quads * 4;
+    for (int i = 0; i < quads; i++) {
+        const void *points = i < course_mesh.solid_count ? course_mesh.solids[i] : under;
+        bcopy(points, c, sizeof(under));
+        c += 4 * 3;
+    }
+    *c++ = SURFACE_DEFAULT;
+    *c++ = quads * 2;
+    for (int v = 0; v < quads * 4; v += 4) {
+        const Collision two[] = { COL_TRI(v, v + 1, v + 2), COL_TRI(v, v + 2, v + 3) };
+        bcopy(two, c, sizeof(two));
+        c += 2 * 3;
+    }
+    *c++ = COL_TRI_STOP();
+    *c++ = COL_END();
+}
+
+static int course_place(struct SpawnInfo *spawn, char kind) {
+    bzero(spawn, sizeof(*spawn));
+    switch (kind) {
+        case 'S':
+        case 'E':
+            spawn->unk18 = gLoadedGraphNodes[MODEL_CASTLE_GROUNDS_WARP_PIPE];
+            spawn->behaviorScript = (void *) bhvWarpPipe;
+            spawn->behaviorArg = kind == 'S' ? 0x000A0000 : 0x000B0000; /* (its warp node) */
+            spawn->startAngle[1] = kind == 'S' ? COURSE_RIGHT : COURSE_LEFT;
+            return 1;
+        case 'o':
+            spawn->unk18 = gLoadedGraphNodes[MODEL_YELLOW_COIN];
+            spawn->behaviorScript = (void *) bhvYellowCoin;
+            spawn->startPos[1] = COURSE_COIN_LIFT;
+            return 1;
+        case 'g':
+            spawn->unk18 = gLoadedGraphNodes[MODEL_GOOMBA];
+            spawn->behaviorScript = (void *) bhvGoomba;
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+/* Its objects, before those the area's script gave it (course_spawns stays the same list's start from one level to the
+ * next, until the script runs again) */
+static void course_make_objects(struct Area *area) {
+    static struct SpawnInfo *from_script;
+    int count = 0;
+    if (area->objectSpawnInfos != course_spawns) from_script = area->objectSpawnInfos;
+    for (int row = 0; row < course_level.height; row++) {
+        for (int column = 0; column < course_level.width && count < COURSE_OBJECTS_MOST; column++) {
+            struct SpawnInfo *spawn = &course_spawns[count];
+            if (!course_place(spawn, course_level.cells[row][column])) continue;
+            spawn->startPos[0] = course_level_x(&course_level, column) + COURSE_CELL / 2;
+            spawn->startPos[1] += row * COURSE_CELL;
+            spawn->areaIndex = spawn->activeAreaIndex = COURSE_AREA;
+            spawn->next = spawn + 1;
+            count++;
+        }
+    }
+    course_spawns[count - 1].next = from_script; /* (a level has two pipes at least) */
+    area->objectSpawnInfos = course_spawns;
+}
+
+/* As an area of the level is loaded, before anything is read of it (load_area) */
+void course_open(struct Area *area) {
+    char folder[1200];
+    if (gCurrLevelNum != LEVEL_CASTLE_GROUNDS || area->index != COURSE_AREA) return;
+    snprintf(folder, sizeof(folder), "%s/courses", gCLIOpts.SavePath);
+    course_number = course_level_open(folder, course.cleared, &course_level, &course_mesh, &course_file_failed);
+    course_make_dl();
+    course_make_collision();
+    area->terrainData = course_collision;
+    course_make_objects(area);
+}
+
 static void course_respawn(struct MarioState *m) {
-    const s16 *at = course_checkpoints[course.checkpoint];
+    const s16 *at = course_level.checkpoints[course.checkpoint];
     vec3f_set(m->pos, at[0], at[1] + 300.f, 0.f);
     vec3f_set(m->vel, 0.f, 0.f, 0.f);
     vec3s_set(m->faceAngle, 0, COURSE_RIGHT, 0);
@@ -153,20 +288,26 @@ void course_step(void) {
     struct MarioState *m = gMarioState;
     if (!m || !m->marioObj || !course_rules(m)) return;
     course_line_up();
+    if (course.shown < COURSE_TITLE_STEPS) course.shown++;
     if (m->pos[1] < COURSE_FALL_Y) course_respawn(m);
     int on_ground = !(m->action & ACT_FLAG_AIR);
     int next = course.checkpoint + 1;
-    if (on_ground && next < COURSE_CHECKPOINTS && m->pos[0] >= course_checkpoints[next][0]) course.checkpoint = next;
+    if (on_ground && next < course_level.checkpoint_count && m->pos[0] >= course_level.checkpoints[next][0]) course.checkpoint = next;
     if (course.cleared) return;
     course.steps++;
-    if (m->pos[0] < COURSE_FINISH_X) return;
+    if (m->pos[0] < course_level.finish_x) return;
     course.cleared = 1;
     play_course_clear();
 }
 
 /* With the rest of the HUD (hud.c) */
 void course_hud(void) {
-    if (!course_here() || !course.cleared) return;
+    if (!course_here()) return;
+    if (course.shown < COURSE_TITLE_STEPS) {
+        print_text_fmt_int(110, 150, "COURSE %d", course_number);
+        if (course_file_failed) print_text_centered(160, 125, "BAD COURSE FILE");
+    }
+    if (!course.cleared) return;
     print_text_centered(160, 150, "COURSE CLEAR");
     print_text_fmt_int(120, 125, "TIME %d", course.steps / COURSE_STEPS_A_SECOND);
 }

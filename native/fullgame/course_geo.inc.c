@@ -1,4 +1,4 @@
-/* The side course's geo layout (Castle Grounds' area 3): its mesh (course_gen.py), under Castle Grounds' own sky.
+/* The side course's geo layout (Castle Grounds' area 3): its mesh (unity_course.inc.h), under Castle Grounds' own sky.
  * Included in levels/castle_grounds/geo.c by patch_sm64ex.py. */
 const GeoLayout course_geo[] = {
    GEO_NODE_SCREEN_AREA(10, SCREEN_WIDTH/2, SCREEN_HEIGHT/2, SCREEN_WIDTH/2, SCREEN_HEIGHT/2),

@@ -1,4 +1,4 @@
-; Ridgeway: an original side-on course (course_gen.py says what each character is).
+; Ridgeway: an original side-on course (course_level.h says what each character is).
 ; A walk up from a meadow to a ridge: each section adds one idea to the one before.
 
 ; The gate meadow: steps, then the first enemy in a dip

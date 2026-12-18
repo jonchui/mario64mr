@@ -4,6 +4,7 @@ built (install_mario64mr.py): the Unity bridge (unity_*.c/h, next to this file) 
 the game for mixed reality (Mario carried out into your room, hands in the game, the camera held still, a wider
 sky...). Every change is made from the pinned upstream file, so running it again is safe.
 """
+import json
 import re
 import shutil
 import struct
@@ -11,11 +12,16 @@ import subprocess
 from pathlib import Path
 
 import interpolate_at
-import course_gen
 import stage_gen
 
 HERE = Path(__file__).resolve().parent
 REVISION = "d7ca2c04364a6dd0dac58b47151e04e26887e6f0"
+
+
+def course_builtin_h(path):
+    """A side course's text file as C: what's played with no file of your own (course_level.c)"""
+    lines = path.read_text().splitlines()
+    return "static const char course_builtin_text[] =\n" + "".join(f"    {json.dumps(line)} \"\\n\"\n" for line in lines) + ";\n"
 
 
 # The options menu's own words (unity_options.inc.h): menu titles in the HUD's capitals
@@ -229,6 +235,11 @@ def prepare(root, rom, sixty=True, external_data=True):
         tag = '        gDisplayListHead->words.w0 = 0xD2000000;\n        (gDisplayListHead++)->words.w1 = %d;\n'
         area = replace_once(area, '        render_hud();\n\n        gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);\n        render_text_labels();\n',
                             tag % 3 + '        render_hud();\n\n        gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);\n        render_text_labels();\n' + tag % 0)
+    # The side course's level is read as its area is loaded (unity_course.inc.h)
+    area = replace_once(area, "        gCurrAreaIndex = gCurrentArea->index;\n\n        if (gCurrentArea->terrainData != NULL) {\n",
+                        "        gCurrAreaIndex = gCurrentArea->index;\n        course_open(gCurrentArea);\n\n"
+                        "        if (gCurrentArea->terrainData != NULL) {\n")
+    area = replace_once(area, "void load_area(s32 index) {\n", "extern void course_open(struct Area *area);\nvoid load_area(s32 index) {\n")
     (root / "src/game/area.c").write_text(area)
     # On the disc stage, one Mario rolling another along, leaning over it (unity_stage.inc.h: stage_act_roll); and the
     # one rolled's own action, never Mario's (stage_act_tumble)
@@ -751,12 +762,11 @@ Gfx *geo_offset_klepto_held_object(""")
     # below it, to fall towards off its edge. Its
     # pictures are textures in base.zip (stage_gen.pictures: install_mario64mr.py packs them).
     # The side course: its area 3, the same way, through the pipe beside that one (node 0x33; the course's own are 0x0A,
-    # in, and 0x0B, past its flag). Its mesh, collision and objects are made from course/ridgeway.txt (course_gen.py).
-    course = course_gen.load()
+    # in, and 0x0B, past its flag). Its mesh, collision and objects are made as Mario goes in, from a text file
+    # (course_level.h, unity_course.inc.h): course/ridgeway.txt is built in.
     grounds = "levels/castle_grounds/"
     (root / grounds / "leveldata.c").write_text(original(grounds + "leveldata.c")
-                                                + '#include "levels/castle_grounds/areas/2/stage_disc.inc.c"\n'
-                                                + '#include "levels/castle_grounds/areas/3/course.inc.c"\n')
+                                                + '#include "levels/castle_grounds/areas/2/stage_disc.inc.c"\n')
     (root / grounds / "geo.c").write_text(original(grounds + "geo.c")
                                           + '#include "levels/castle_grounds/areas/2/stage_disc_geo.inc.c"\n'
                                           + '#include "levels/castle_grounds/areas/3/course_geo.inc.c"\n')
@@ -771,8 +781,8 @@ Gfx *geo_offset_klepto_held_object(""")
                           "extern const Gfx stage_disc_dl_box_bottom[];\nextern const Gfx stage_disc_dl_box_end[];\nextern const Collision stage_disc_under_collision[];\n"
                           "extern const BehaviorScript bhvStageBox[];\nextern const BehaviorScript bhvStageMosaic[];\n"
                           "extern const BehaviorScript bhvStageDisc[];\n"
-                          "// the side course (area 3)\nextern const GeoLayout course_geo[];\nextern const Gfx course_dl[];\n"
-                          "extern const Collision course_collision[];\nextern const BehaviorScript bhvCourse[];\n"
+                          "// the side course (area 3)\nextern const GeoLayout course_geo[];\nextern Gfx course_dl[];\n"
+                          "extern Collision course_collision[];\nextern const BehaviorScript bhvCourse[];\n"
                           "struct GraphNode;\nGfx *geo_stage_box(s32 callContext, struct GraphNode *node, void *context);\n"
                           "Gfx *geo_stage_disc(s32 callContext, struct GraphNode *node, void *context);\n\n"
                           "// script\n")
@@ -807,7 +817,7 @@ Gfx *geo_offset_klepto_held_object(""")
 
     AREA(/*index*/ 3, course_geo),
         OBJECT(/*model*/ MODEL_NONE, /*pos*/ 0, 0, 0, /*angle*/ 0, 0, 0, /*behParam*/ 0x00000000, /*beh*/ bhvCourse),
-""" + course_gen.objects_c(course) + """        WARP_NODE(/*id*/ 0x0A, /*destLevel*/ LEVEL_CASTLE_GROUNDS, /*destArea*/ 0x01, /*destNode*/ 0x33, /*flags*/ WARP_NO_CHECKPOINT),
+        WARP_NODE(/*id*/ 0x0A, /*destLevel*/ LEVEL_CASTLE_GROUNDS, /*destArea*/ 0x01, /*destNode*/ 0x33, /*flags*/ WARP_NO_CHECKPOINT),
         WARP_NODE(/*id*/ 0x0B, /*destLevel*/ LEVEL_CASTLE_GROUNDS, /*destArea*/ 0x01, /*destNode*/ 0x33, /*flags*/ WARP_NO_CHECKPOINT),
         WARP_NODE(/*id*/ 0xF1, /*destLevel*/ LEVEL_CASTLE_GROUNDS, /*destArea*/ 0x01, /*destNode*/ 0x33, /*flags*/ WARP_NO_CHECKPOINT),
         TERRAIN(/*terrainData*/ course_collision),
@@ -819,13 +829,12 @@ Gfx *geo_offset_klepto_held_object(""")
     (root / grounds / "script.c").write_text(script)
     (root / grounds / "areas/2").mkdir(exist_ok=True)
     (root / grounds / "areas/3").mkdir(exist_ok=True)
-    (root / grounds / "areas/3/course.inc.c").write_text(course_gen.level_c(course))
     shutil.copy2(HERE / "course_geo.inc.c", root / grounds / "areas/3/course_geo.inc.c")
-    (root / "src/pc/course_facts.inc.h").write_text(course_gen.facts_h(course))
+    (root / "src/pc/course_builtin.inc.h").write_text(course_builtin_h(HERE / "course/ridgeway.txt"))
     (root / "src/pc/stage_mosaic.inc.h").write_text(stage_gen.mosaic_c())
     for name in ("stage_disc.inc.c", "stage_disc_geo.inc.c"):
         shutil.copy2(HERE / name, root / grounds / "areas/2" / name)
-    for name in ("unity_bridge.h", "unity_bridge.c", "unity_mr.c", "unity_room.inc.h", "unity_hands.inc.h", "unity_room_objects.inc.h", "unity_spawn.inc.h", "unity_chest.inc.h", "unity_marios.inc.h", "unity_stage.inc.h", "unity_course.inc.h", "unity_character.inc.h", "unity_options.h", "unity_options.inc.h"):
+    for name in ("unity_bridge.h", "unity_bridge.c", "unity_mr.c", "unity_room.inc.h", "unity_hands.inc.h", "unity_room_objects.inc.h", "unity_spawn.inc.h", "unity_chest.inc.h", "unity_marios.inc.h", "unity_stage.inc.h", "unity_course.inc.h", "course_level.h", "course_level.c", "unity_character.inc.h", "unity_options.h", "unity_options.inc.h"):
         shutil.copy2(HERE / name, root / "src/pc" / name)
     (root / "baserom.us.z64").write_bytes(rom)
     # Sequence zero is authored as data-only assembly upstream. Read its exact

@@ -1,4 +1,4 @@
-/* Headless test of the side course (course_gen.py, unity_course.inc.h): its pipe takes Mario there, he keeps to its
+/* Headless test of the side course (course_level.c, unity_course.inc.h): its pipe takes Mario there, he keeps to its
  * line, falls bring him back, and a bot with only the stick and A plays it from its start to its flag, then goes home.
  * Run by run_room_objects_test.sh (TEST=course_test). Pictures of it go where STAGE_SNAPSHOTS says. */
 #include <stdio.h>
@@ -17,7 +17,9 @@
 #include "engine/math_util.h"
 #include "engine/surface_collision.h"
 #include "snapshot.h"
-#include "pc/course_facts.inc.h"
+#include "pc/course_level.h"
+#include <sys/stat.h>
+#include <unistd.h>
 
 int sm64unity_init(const char *);
 int sm64unity_tick(uint16_t, int8_t, int8_t);
@@ -28,6 +30,9 @@ int sm64unity_render_current(void);
 int course_cleared(void);
 int course_falls(void);
 int course_checkpoint(void);
+int course_level_number(void);
+int course_level_failed(void);
+const struct CourseLevel *course_current(void);
 
 #define BOT_STEPS_MOST 3000
 #define FULL_RIGHT 64
@@ -94,9 +99,69 @@ static void bot_step(void) {
     tick(held ? A_BUTTON : 0, FULL_RIGHT, 0);
 }
 
+/* A level file of the player's own */
+#define OWN_LEVEL "; A level of our own\r\n....o\r\n.S.....g..#..F..E\r\n####################\r\n"
+static char courses[1024];
+
+static void put_file(const char *name, const char *text) {
+    char path[1200];
+    snprintf(path, sizeof(path), "%s/%s", courses, name);
+    FILE *file = fopen(path, "wb");
+    if (!file) { printf("can't write %s\n", path); exit(1); }
+    fputs(text, file);
+    fclose(file);
+}
+static void drop_file(const char *name) {
+    char path[1200];
+    snprintf(path, sizeof(path), "%s/%s", courses, name);
+    unlink(path);
+}
+static void drop_files(void) {
+    drop_file("a.txt");
+    drop_file("b.txt");
+    drop_file("errors.log");
+}
+
+/* Out by the pipe in or past the flag, as a player leaves, and back through the castle's */
+static void go_in_again(float from_x) {
+    if (gCurrAreaIndex == 3) {
+        drop_mario(from_x, 800.f, 0.f);
+        CHECK(wait_for_area(1), "out to the castle (area %d)", gCurrAreaIndex);
+        ticks(60);
+    }
+    drop_mario(CASTLE_PIPE_X, 700.f, CASTLE_PIPE_Z);
+    CHECK(wait_for_area(3), "and in again (area %d)", gCurrAreaIndex);
+}
+
+static void test_files(void) {
+    printf("Level files:\n");
+    put_file("b.txt", OWN_LEVEL);
+    go_in_again(0.f);
+    CHECK(course_level_number() == 1 && !course_level_failed() && course_current()->width == 20,
+          "a file just put there is played (%d wide)", course_current()->width);
+    CHECK(gMarioState->floorHeight == 150.f, "he stands on its ground (%.0f)", gMarioState->floorHeight);
+    shot("own_level");
+    int steps = 0;
+    for (; steps < BOT_STEPS_MOST && !course_cleared() && gCurrAreaIndex == 3; steps++) bot_step();
+    CHECK(course_cleared(), "the bot clears it (%d steps)", steps);
+    go_in_again(course_current()->finish_x + 450.f);
+    CHECK(course_level_number() == 2 && course_current()->width == 100, "cleared, the next is Ridgeway");
+    go_in_again(course_level_x(course_current(), 1) + 75.f);
+    CHECK(course_level_number() == 2, "not cleared, it's the same again");
+    put_file("a.txt", "####\n#?##\n");
+    go_in_again(course_level_x(course_current(), 1) + 75.f);
+    CHECK(course_level_failed() && course_current()->width == 100, "a file that's no level: Ridgeway instead");
+    shot("bad_file");
+    char path[1200];
+    snprintf(path, sizeof(path), "%s/errors.log", courses);
+    CHECK(access(path, R_OK) == 0, "and the reason is written down");
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     gCLIOpts.SkipIntro = 1;
+    snprintf(courses, sizeof(courses), "%s/courses", argc > 1 ? argv[1] : ".");
+    drop_files();
     if (!sm64unity_init(argc > 1 ? argv[1] : ".")) { printf("init failed\n"); return 1; }
     sm64unity_mr_geometry(1);
     for (int i = 0; i < 2000 && sm64unity_stage() != 2; i++) tick(i % 20 < 2 ? START_BUTTON : 0, 0, 0);
@@ -150,7 +215,7 @@ int main(int argc, char **argv) {
     CHECK(fabsf(gLakituState.pos[2] - standing) < 20.f, "then comes back in (%.0f)", gLakituState.pos[2]);
 
     s16 health = m->health;
-    drop_mario(course_checkpoints[0][0] + 300.f, -800.f, 0.f);
+    drop_mario(course_current()->checkpoints[0][0] + 300.f, -800.f, 0.f);
     ticks(60);
     CHECK(course_falls() == 1 && m->pos[1] >= 150.f, "fallen off, he's back (%.0f %.0f)", m->pos[0], m->pos[1]);
     CHECK(m->health < health && m->health > 0x100, "a little the worse for it (%x, from %x)", m->health, health);
@@ -160,20 +225,22 @@ int main(int argc, char **argv) {
     for (; steps < BOT_STEPS_MOST && !course_cleared() && gCurrAreaIndex == 3; steps++) {
         bot_step();
         if (fabsf(m->pos[2]) > off_line) off_line = fabsf(m->pos[2]);
-        if (!halfway && course_checkpoint() == 2 && m->pos[0] > course_checkpoints[2][0] + 1000.f) { halfway = 1; shot("terraces"); }
+        if (!halfway && course_checkpoint() == 2 && m->pos[0] > course_current()->checkpoints[2][0] + 1000.f) { halfway = 1; shot("terraces"); }
         if (steps % 150 == 0) printf("  bot: step %d, x %.0f y %.0f, checkpoint %d, falls %d, health %x\n", steps, m->pos[0],
                                      m->pos[1], course_checkpoint(), course_falls(), m->health);
     }
     CHECK(course_cleared(), "a bot gets to the flag (%d steps, %d falls, %d coins)", steps, course_falls() - 1, m->numCoins);
-    CHECK(course_checkpoint() == COURSE_CHECKPOINTS - 1, "by every checkpoint");
+    CHECK(course_checkpoint() == course_current()->checkpoint_count - 1, "by every checkpoint");
     CHECK(off_line < 40.f, "never far off the line (%.1f at most)", off_line);
     ticks(30);
     shot("finish");
 
-    drop_mario(COURSE_FINISH_X + 450.f, 800.f, 0.f);
+    drop_mario(course_current()->finish_x + 450.f, 800.f, 0.f);
     CHECK(wait_for_area(1), "the pipe past the flag takes him home (area %d)", gCurrAreaIndex);
     ticks(60);
     CHECK(fabsf(gMarioState->pos[0] - CASTLE_PIPE_X) < 800.f, "by the pipe he left from");
+    test_files();
+    drop_files();
     printf(failures ? "%d failed\n" : "all passed\n", failures);
     return failures != 0;
 }

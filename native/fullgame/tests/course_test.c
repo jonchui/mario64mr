@@ -11,6 +11,7 @@
 #include "game/level_update.h"
 #include "game/area.h"
 #include "game/mario.h"
+#include "game/camera.h"
 #include "game/object_list_processor.h"
 #include "pc/cliopts.h"
 #include "engine/math_util.h"
@@ -53,6 +54,18 @@ static void overview(const char *name) {
     snprintf(path, sizeof(path), "%s/%s.png", dir, name);
     float eye[3] = { -3500, 1700, 4300 }, at[3] = { -2500, 250, 0 };
     snapshot_from(path, 1280, 540, eye, at);
+}
+/* The whole course in three pictures, from a little above and to one side */
+static void model_views(void) {
+    const char *dir = getenv("STAGE_SNAPSHOTS");
+    if (!dir) return;
+    for (int i = 0; i < 3; i++) {
+        char path[1024];
+        snprintf(path, sizeof(path), "%s/model_%d.png", dir, i + 1);
+        float x = -5000.f + 5000.f * i;
+        float eye[3] = { x - 1400.f, 2300.f, 5200.f }, at[3] = { x, 350.f, 0.f };
+        snapshot_from(path, 1600, 800, eye, at);
+    }
 }
 
 static void drop_mario(float x, float y, float z) {
@@ -105,6 +118,7 @@ int main(int argc, char **argv) {
     CHECK(m->floorHeight == 150.f && m->pos[1] < 400.f, "he stands at its start (%.0f %.0f %.0f)", m->pos[0], m->pos[1], m->pos[2]);
     shot("start");
     overview("overview");
+    model_views();
 
     float x = m->pos[0];
     for (int i = 0; i < 20; i++) tick(0, FULL_RIGHT, 50);
@@ -117,6 +131,23 @@ int main(int argc, char **argv) {
     x = m->pos[0];
     for (int i = 0; i < 20; i++) tick(0, 0, 64);
     CHECK(fabsf(m->pos[0] - x) < 5.f && fabsf(m->pos[2]) < 1.f, "up and down, nowhere");
+
+    ticks(60);
+    float standing = gLakituState.pos[2], ground_y = m->pos[1], furthest = 0.f, highest = 0.f, drift = 0.f;
+    float looking_at = gLakituState.focus[1];
+    for (int i = 0; i < 12; i++) {
+        tick(A_BUTTON, 0, 0);
+        furthest = fmaxf(furthest, gLakituState.pos[2]);
+        highest = fmaxf(highest, m->pos[1] - ground_y);
+        drift = fmaxf(drift, fabsf(gLakituState.focus[1] - looking_at));
+    }
+    shot("jump");
+    CHECK(highest > 150.f && furthest > standing + 600.f, "the camera stands back for a jump (%.0f, from %.0f)", furthest, standing);
+    CHECK(drift < 5.f, "and stays on the ground he left (%.1f at most)", drift);
+    for (int i = 0; i < 60 && (m->action & ACT_FLAG_AIR); i++) tick(0, 0, 0);
+    CHECK(gLakituState.pos[2] > standing + 600.f, "until he lands (%.0f)", gLakituState.pos[2]);
+    ticks(90);
+    CHECK(fabsf(gLakituState.pos[2] - standing) < 20.f, "then comes back in (%.0f)", gLakituState.pos[2]);
 
     s16 health = m->health;
     drop_mario(course_checkpoints[0][0] + 300.f, -800.f, 0.f);

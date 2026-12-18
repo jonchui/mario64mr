@@ -3,7 +3,8 @@ import simd
 
 /// A paired gamepad (DualSense, Xbox...) as the N64 controller: A = A, X / B = B, left trigger = Z, right trigger
 /// = R, left bumper = L, right stick = C buttons, menu = Start (in a diorama R3 recentres it, L3 cycles its zoom), d-pad = d-pad (README's layout).
-/// On a DualSense: Cross = A, Square / Circle = B, L2 = Z, R2 or R1 = R, L1 = L, Options = Start.
+/// On a DualSense or DualShock 4: Cross = A, Square / Circle = B, L2 = Z, R2 or R1 = R, L1 = L; Options, Triangle,
+/// Share / Create or the touchpad's click = Start (`startPressed`).
 /// PS VR2 Sense controllers: PadReader.
 enum GamePad {
     // N64 button bits (PR/os_cont.h)
@@ -65,6 +66,12 @@ enum GamePad {
         return state
     }
 
+    /// Start: the menu button, and others the game has no use for, as visionOS can keep some for itself
+    private static func startPressed(_ pad: GCExtendedGamepad) -> Bool {
+        let touchpad = (pad as? GCDualShockGamepad)?.touchpadButton ?? (pad as? GCDualSenseGamepad)?.touchpadButton
+        return [pad.buttonMenu, pad.buttonOptions, pad.buttonY, touchpad].contains { $0?.isPressed ?? false }
+    }
+
     private static func read(_ pad: GCExtendedGamepad) -> State {
         var state = State()
         func on(_ pressed: Bool, _ bit: UInt16) { if pressed { state.buttons |= bit } }
@@ -74,7 +81,7 @@ enum GamePad {
         on(pad.rightTrigger.isPressed || pad.rightShoulder.isPressed, r)
         on(pad.leftShoulder.isPressed, l)
         // (not R3 or L3: in a diorama they recentre it and step its zoom, and shouldn't pause the game too)
-        on(pad.buttonMenu.isPressed, start)
+        on(startPressed(pad), start)
         on(pad.dpad.up.isPressed, up)
         on(pad.dpad.down.isPressed, down)
         on(pad.dpad.left.isPressed, left)

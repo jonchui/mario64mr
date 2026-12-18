@@ -423,8 +423,8 @@ keyboard) turns it left / right and zooms it up / down, in place of the camera; 
 to bring Mario back to the middle of the base (it then turns about him there). Click the left stick in (L3, or V on a
 keyboard) to step its zoom: smallest, middle, largest, and round again. Press the Digital Crown to end it:
 the window comes back in front of you (press it again for the flat window).
-With a DualSense: Cross = A, Square / Circle = B, L2 = Z, R2 (or R1) = R, L1 = L, right stick = C buttons, Options =
-Start.
+With a DualSense: Cross = A, Square / Circle = B, L2 = Z, R2 (or R1) = R, L1 = L, right stick = C buttons; Options,
+Triangle, Share or the touchpad (clicked) = Start. A DualShock 4 is the same. `Documents/sm64/controllers.log` says what the game gets of them.
 
 **Mario 128 in your room.** While you're playing a course, the flat window's **Mario 128** button (beside Texture
 packs) opens the room for the disc stage played on a real table:

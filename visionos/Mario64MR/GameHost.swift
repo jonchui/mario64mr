@@ -114,6 +114,7 @@ final class GameHost {
         #endif
         let carrier = MarioCarrier()
         let padReader = PadReader()
+        let controllerLog = ControllerLog(folder: URL.documentsDirectory.appending(path: "sm64"))
         let controllerTilt = ControllerTilt()
         let period = 1.0 / 30
         var deadline = Date.now.timeIntervalSinceReferenceDate
@@ -200,6 +201,7 @@ final class GameHost {
             // cursor and pinch (A); anywhere, a pinch with the palm up is Start
             let stage = sm64unity_stage()
             let hands = room.on ? room.hands : []
+            controllerLog.update(inRoom: room.on)
             #if DEBUG
             if cartDemo, stage == 2 || stage == 4, frame % 90 < 3 { pad.buttons |= GamePad.start }
             #endif
@@ -218,6 +220,8 @@ final class GameHost {
                 let (cursors, start) = titleHands.update(hands: hands, geometry: geometry, frame: titleFrame, eye: eye)
                 if start { startFrames = 3 }
                 titleFrame = title.tick(cursors, pad: pad)
+                // (your hands pull the face here, so A and B are free to be Start too)
+                if pad.buttons & (GamePad.a | GamePad.b) != 0 { pad.buttons |= GamePad.start }
             } else {
                 titleHands.reset()
                 titleFrame = nil

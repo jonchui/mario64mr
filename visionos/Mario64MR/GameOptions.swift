@@ -26,6 +26,7 @@ final class GameOptions {
         case character   // Character: who Mario's played as (0 Mario; unity_character.inc.h's, in its order)
         case dioramaWalls  // Diorama walls: cut away (1) or shown (0), the game's own
         case startDiorama  // Start in: the window (0) or a diorama (1)
+        case diorama  // Diorama: what's near Mario (0) or the whole level (1), the game's own
     }
 
     /// What the room's renderer applies

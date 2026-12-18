@@ -22,6 +22,7 @@ static const u8 mrMenuStr[][32] = {
     { TEXT_MR_CHARACTER },
     { TEXT_MR_DIORAMA_WALLS },
     { TEXT_MR_START_IN },
+    { TEXT_MR_DIORAMA },
 };
 
 static const u8 mrRateStr[][8] = { { TEXT_MR_72HZ }, { TEXT_MR_80HZ }, { TEXT_MR_90HZ }, { TEXT_MR_120HZ } };
@@ -61,6 +62,8 @@ static const u8 mrWallsStr[][16] = { { TEXT_MR_SHOWN }, { TEXT_MR_CUT_AWAY } };
 static const u8 *mrWallsChoices[] = { mrWallsStr[0], mrWallsStr[1] };
 static const u8 mrStartInStr[][16] = { { TEXT_MR_WINDOW }, { TEXT_MR_A_DIORAMA } };
 static const u8 *mrStartInChoices[] = { mrStartInStr[0], mrStartInStr[1] };
+static const u8 mrDioramaStr[][16] = { { TEXT_MR_NEAR }, { TEXT_MR_WHOLE } };
+static const u8 *mrDioramaChoices[] = { mrDioramaStr[0], mrDioramaStr[1] };
 static const u8 *mrToggleChoices[] = { toggleStr[0], toggleStr[1] };
 
 /* (A pressed on them: arg 0; the stick sideways is +-1, and does nothing) */
@@ -94,6 +97,7 @@ static struct Option optsGraphics[] = {
 #endif
     DEF_OPT_CHOICE( mrMenuStr[14], &gUnityOptions[UNITY_OPT_CHARACTER], mrCharacterChoices ),
     DEF_OPT_CHOICE( mrMenuStr[11], &gUnityOptions[UNITY_OPT_HANDS], mrHandsChoices ),
+    DEF_OPT_CHOICE( mrMenuStr[17], &gUnityOptions[UNITY_OPT_DIORAMA], mrDioramaChoices ),
     DEF_OPT_CHOICE( mrMenuStr[15], &gUnityOptions[UNITY_OPT_DIORAMA_WALLS], mrWallsChoices ),
 #ifdef MR_VISIONOS
     DEF_OPT_CHOICE( mrMenuStr[12], &gUnityOptions[UNITY_OPT_ROOM_MESH], mrRoomMeshChoices ),
@@ -113,12 +117,13 @@ static struct Option optsAudio[] = {
 /* The PC port's cheats (src/pc/cheats.h), always in the menu: no pressing L three times to find them, and
  * "Enable cheats" on from the start, so each one below works as soon as it is switched on. Kept between launches
  * with the other options (UNITY_OPT_CHEATS, unity_apply_options). Mario 64 MR's own cheats after them: what your
- * hands do in the game, on by default (UNITY_OPT_HAND_CHEATS) */
+ * hands do in the game, on by default but for Hands collect stars (UNITY_OPT_HAND_CHEATS) */
 static const u8 mrHandCheatStr[][32] = {
     { TEXT_MR_HAND_COLLECT },
     { TEXT_MR_HAND_SQUASH },
     { TEXT_MR_HAND_PICK_UP },
     { TEXT_MR_CHEST },
+    { TEXT_MR_HAND_STARS },
 };
 
 static struct Option optsCheats[] = {
@@ -135,6 +140,7 @@ static struct Option optsCheats[] = {
     DEF_OPT_TOGGLE( mrHandCheatStr[1], &gUnityHandCheats[UNITY_HAND_SQUASH] ),
     DEF_OPT_TOGGLE( mrHandCheatStr[2], &gUnityHandCheats[UNITY_HAND_PICK_UP] ),
     DEF_OPT_TOGGLE( mrHandCheatStr[3], &gUnityHandCheats[UNITY_HAND_CHEST] ),
+    DEF_OPT_TOGGLE( mrHandCheatStr[4], &gUnityHandCheats[UNITY_HAND_STARS] ),
 };
 
 static struct SubMenu menuGraphics = DEF_SUBMENU( mrMenuStr[0], optsGraphics );

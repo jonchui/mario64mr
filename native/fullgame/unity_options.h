@@ -19,31 +19,43 @@ enum UnityOption {
     UNITY_OPT_ENV_VOLUME,
     UNITY_OPT_HUD,           /* 0 hidden, 1 shown */
     UNITY_OPT_HANDS,         /* your hands over the portal: 0 Mario's gloves, 1 your own (passthrough) */
+#ifndef MR_VISIONOS
+    UNITY_OPT_DIORAMA,       /* a diorama draws: 0 what's near Mario (as the game), 1 the whole level (unity_draw_far).
+                                Here for the Quest app, which knows it as 14; at the end for the Vision Pro app's */
+#endif
     UNITY_OPT_CHEATS,        /* the Cheats menu's switches, one bit each in struct CheatList's order (bit 0 Enable
                                 cheats, on by default) */
     UNITY_OPT_HAND_CHEATS,   /* the Cheats menu's switches for what your hands do in the game, a bit each in
                                 enum UnityHandCheat's order (UNITY_HAND_CHEATS_INVERTED's the other way round),
-                                all on by default */
+                                on by default but for UNITY_HAND_CHEATS_OFF's */
     UNITY_OPT_ROOM_MESH,     /* (Vision Pro) the room's surfaces as the game has them, drawn over it: 0 hidden, 1 shown */
     UNITY_OPT_FORGET_ROOM,   /* (Vision Pro) Forget the room: counts the presses (the host forgets the saved room) */
     UNITY_OPT_CHARACTER,     /* who Mario's played as (unity_character.inc.h): 0 Mario */
     UNITY_OPT_DIORAMA_WALLS, /* a diorama's walls: 0 all shown, 1 cut away where they face you or hide Mario
                                 (unity_cutaway) */
     UNITY_OPT_START_DIORAMA, /* (Vision Pro) the room opens on: 0 the window, 1 a diorama (on the table in front of you) */
+#ifdef MR_VISIONOS
+    UNITY_OPT_DIORAMA,
+#endif
     UNITY_OPT_COUNT
 };
 extern unsigned int gUnityOptions[UNITY_OPT_COUNT];
 /* Your hands in the game (unity_hands.inc.h, unity_room_objects.inc.h): cheats, so switches in the Cheats menu */
 enum UnityHandCheat {
-    UNITY_HAND_COLLECT,  /* touch a coin, star, key, cap or 1-up to collect it */
+    UNITY_HAND_COLLECT,  /* touch a coin, cap or 1-up to collect it */
     UNITY_HAND_SQUASH,   /* slap a Goomba from above to squash it */
     UNITY_HAND_PICK_UP,  /* pinch, carry, throw and carry out into the room enemies and NPCs */
     UNITY_HAND_CHEST,    /* the treasure chest by the window: enemies, power-up boxes and more Marios out of it */
+    UNITY_HAND_STARS,    /* touch a star or key to collect it too (off by default: they're Mario's to reach) */
     UNITY_HAND_CHEAT_COUNT
 };
 /* The switches kept the other way round in UNITY_OPT_HAND_CHEATS (a bit set: off), so one added after the options
  * were first kept starts on, as they all do */
 #define UNITY_HAND_CHEATS_INVERTED (1u << UNITY_HAND_CHEST)
+/* The switches off by default (kept as they are: one added after the options were first kept starts off) */
+#define UNITY_HAND_CHEATS_OFF (1u << UNITY_HAND_STARS)
+/* What UNITY_OPT_HAND_CHEATS holds by default */
+#define UNITY_HAND_CHEATS_DEFAULT ((((1u << UNITY_HAND_CHEAT_COUNT) - 1) & ~UNITY_HAND_CHEATS_OFF) ^ UNITY_HAND_CHEATS_INVERTED)
 extern bool gUnityHandCheats[UNITY_HAND_CHEAT_COUNT]; /* (the menu's toggles) */
 /* Is it on: its switch, and Enable cheats */
 int unity_hand_cheat(int which);

@@ -284,6 +284,8 @@ Move with the stick, change with the stick left / right, A to pick, B to go back
 | Graphics › Sharpening | The headset's own sharpening of the picture |
 | Graphics › Hands | Your hands over the window and in the level: Mario's white gloves, or your own (passthrough). Out in your room they're always your own |
 | Graphics › Character | Who Mario's played as: Mario, or anyone else who walks (Play as anyone, under Apple Vision Pro) |
+| Graphics › Diorama | What a diorama shows: the whole level (every room of the castle, and things far from Mario: coins, enemies), or only what's near Mario, as the game draws it (lighter) |
+| Cheats › Hands collect stars | Off by default: stars and keys are Mario's to reach. On, your hand collects them as it does coins |
 | Graphics › Diorama walls | Cut away (default): in a diorama, the walls and ceilings on your side of a room are left out so you see in, and so is any wall between you and Mario. Shown: every wall drawn |
 | Graphics › Defaults | Puts all the graphics options back as they were |
 | Sound | The music, sound effects and ambience volumes |

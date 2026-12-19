@@ -387,7 +387,7 @@ final class ImmersiveRenderer: @unchecked Sendable {
             } else {
                 screenWindow = nil
                 diorama.update(hands: windowHands, gazes: gazes, cameraStick: GamePad.cameraStick(),
-                               recenter: GamePad.cameraStickPressed(), cycleZoom: GamePad.moveStickPressed(), mario: gameFrame?.mario, dt: dt, controls: controls)
+                               recenter: GamePad.cameraStickPressed(), cycleZoom: GamePad.zoomPressed(), mario: gameFrame?.mario, dt: dt, controls: controls)
                 if let gameFrame, let mario = gameFrame.mario, gameFrame.area != dioramaArea {
                     // Another level or area (out of the star select into a course, back to the castle, through a
                     // door, or into the game from its file select): it rises again, on Mario

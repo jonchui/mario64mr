@@ -420,11 +420,11 @@ Hold the window by its handle (or its lower part) down near a table and let go o
 becomes a diorama on it. Look at it and pinch (anywhere, your hand can stay in your lap) to move it, up and down too,
 with both hands to turn and scale it; pinching its base works too. The gamepad's right stick (the arrow keys on a
 keyboard) turns it left / right and zooms it up / down, in place of the camera; click it in (R3, or C on a keyboard)
-to bring Mario back to the middle of the base (it then turns about him there). Click the left stick in (L3, or V on a
-keyboard) to step its zoom: smallest, middle, largest, and round again. Press the Digital Crown to end it:
-the window comes back in front of you (press it again for the flat window).
-With a DualSense: Cross = A, Square / Circle = B, L2 = Z, R2 (or R1) = R, L1 = L, right stick = C buttons; Options,
-Triangle, Share or the touchpad (clicked) = Start. A DualShock 4 is the same. `Documents/sm64/controllers.log` says what the game gets of them.
+to bring Mario back to the middle of the base (it then turns about him there). Press L1 (or V on a keyboard) to step
+its zoom: smallest, middle, largest, and round again.
+Press the Digital Crown to end it: the window comes back in front of you (press it again for the flat window).
+With a DualSense: Cross = A, Square / Circle = B, L2 = Z, R2 (or R1) = R, L1 = L (a diorama's zoom), right stick = C
+buttons; Options, Triangle, Share or the touchpad (clicked) = Start. A DualShock 4 is the same. `Documents/sm64/controllers.log` says what the game gets of them.
 
 **Mario 128 in your room.** While you're playing a course, the flat window's **Mario 128** button (beside Texture
 packs) opens the room for the disc stage played on a real table:

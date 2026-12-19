@@ -213,6 +213,7 @@ final class GameHost {
                 Self.turnStick(&pad, toward: forward)
                 // (and the camera stick turns and zooms the diorama, not the game camera: Diorama.update)
                 pad.buttons &= ~(GamePad.cUp | GamePad.cDown | GamePad.cLeft | GamePad.cRight)
+                pad.buttons &= ~GamePad.l  // (L1 steps its zoom: GamePad.zoomPressed)
             }
             if let geometry = room.geometry, room.on, geometry.open, stage == 1, let title {
                 // (your head, from the game camera's view space into the window's)

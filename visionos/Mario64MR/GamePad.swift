@@ -2,7 +2,7 @@ import GameController
 import simd
 
 /// A paired gamepad (DualSense, Xbox...) as the N64 controller: A = A, X / B = B, left trigger = Z, right trigger
-/// = R, left bumper = L, right stick = C buttons, menu = Start (in a diorama R3 recentres it, L3 cycles its zoom), d-pad = d-pad (README's layout).
+/// = R, left bumper = L, right stick = C buttons, menu = Start (in a diorama R3 recentres it, L1 cycles its zoom), d-pad = d-pad (README's layout).
 /// On a DualSense or DualShock 4: Cross = A, Square / Circle = B, L2 = Z, R2 or R1 = R, L1 = L; Options, Triangle,
 /// Share / Create or the touchpad's click = Start (`startPressed`).
 /// PS VR2 Sense controllers: PadReader.
@@ -42,12 +42,12 @@ enum GamePad {
         return GCKeyboard.coalesced?.keyboardInput?.button(forKeyCode: .keyC)?.isPressed ?? false
     }
 
-    /// The move stick clicked in (L3 on a gamepad or the left Sense controller, or V on a keyboard): in a diorama it
-    /// steps its zoom smallest, middle, largest, and round again
-    static func moveStickPressed() -> Bool {
-        if GCController.controllers().contains(where: { $0.extendedGamepad?.leftThumbstickButton?.isPressed ?? false }) {
-            return true
-        }
+    /// The zoom button (L1 on a gamepad, L3 on the left Sense controller, or V on a keyboard): in a diorama it steps
+    /// its zoom smallest, middle, largest, and round again. Not a gamepad's L3: the stick that moves Mario clicks in
+    /// as you push it, and the view would jump (a Sense controller's L1 is its grip, which holds things)
+    static func zoomPressed() -> Bool {
+        let gamepads = GCController.controllers().filter { !SpatialControllers.isSpatial($0) }.compactMap(\.extendedGamepad)
+        if gamepads.contains(where: { $0.leftShoulder.isPressed }) { return true }
         if SpatialControllers.shared.inputs()[.left]?.stickClick == true { return true }
         return GCKeyboard.coalesced?.keyboardInput?.button(forKeyCode: .keyV)?.isPressed ?? false
     }
@@ -80,7 +80,7 @@ enum GamePad {
         on(pad.leftTrigger.isPressed, z)
         on(pad.rightTrigger.isPressed || pad.rightShoulder.isPressed, r)
         on(pad.leftShoulder.isPressed, l)
-        // (not R3 or L3: in a diorama they recentre it and step its zoom, and shouldn't pause the game too)
+        // (not R3: in a diorama it recentres it, and shouldn't pause the game too; nor L3, clicked by accident)
         on(startPressed(pad), start)
         on(pad.dpad.up.isPressed, up)
         on(pad.dpad.down.isPressed, down)

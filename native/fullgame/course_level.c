@@ -100,19 +100,46 @@ static int add_section(struct CourseLevel *level, const struct Line *lines, int 
     return 1;
 }
 
-static int find_places(struct CourseLevel *level) {
+static void add_checkpoint(struct CourseLevel *level, int column, int row) {
+    short *checkpoint = level->checkpoints[level->checkpoint_count++];
+    checkpoint[0] = (short) (course_level_x(level, column) + COURSE_CELL / 2);
+    checkpoint[1] = (short) (row * COURSE_CELL);
+}
+
+/* The column of a section with ground that's nearest its usual checkpoint; -1 if it has none */
+static int checkpoint_column(const struct CourseLevel *level, int section) {
+    for (int away = 0; away < COURSE_SECTION_WIDTH; away++) {
+        int right = CHECKPOINT_COLUMN + away, left = CHECKPOINT_COLUMN - away;
+        if (right < COURSE_SECTION_WIDTH && ground_row(level, section + right) >= 0) return section + right;
+        if (left >= 0 && ground_row(level, section + left) >= 0) return section + left;
+    }
+    return -1;
+}
+
+/* The first section always has one, where Mario starts: with no ground in it, the pipe in */
+static void find_checkpoints(struct CourseLevel *level) {
+    level->checkpoint_count = 0;
+    for (int section = 0; section < level->width; section += COURSE_SECTION_WIDTH) {
+        int column = checkpoint_column(level, section);
+        if (column >= 0) {
+            add_checkpoint(level, column, ground_row(level, column) + 1);
+        } else if (section == 0) {
+            int row = 0;
+            column = only_column(level, 'S');
+            while (cell(level, column, row) != 'S') row++;
+            add_checkpoint(level, column, row);
+        }
+    }
+}
+
+int course_level_find_places(struct CourseLevel *level) {
     if (only_column(level, 'S') < 0) return refuse(level, "it needs one S, the pipe in", 0);
     if (only_column(level, 'E') < 0) return refuse(level, "it needs one E, the pipe out", 0);
     int finish = only_column(level, 'F');
     if (finish < 0) return refuse(level, "it needs one F, the flag", 0);
+    level->error[0] = 0;
     level->finish_x = course_level_x(level, finish) + COURSE_CELL / 2;
-    for (int column = CHECKPOINT_COLUMN; column < level->width; column += COURSE_SECTION_WIDTH) {
-        int row = ground_row(level, column);
-        if (row < 0) return refuse(level, "every section's third column must be ground, its checkpoint", 0);
-        short *checkpoint = level->checkpoints[level->checkpoint_count++];
-        checkpoint[0] = (short) (course_level_x(level, column) + COURSE_CELL / 2);
-        checkpoint[1] = (short) ((row + 1) * COURSE_CELL);
-    }
+    find_checkpoints(level);
     return 1;
 }
 
@@ -136,7 +163,7 @@ int course_level_parse(const char *text, struct CourseLevel *level) {
     }
     if (count > 0 && !add_section(level, lines, count)) return 0;
     if (level->width == 0) return refuse(level, "there's nothing in it", 0);
-    return find_places(level);
+    return course_level_find_places(level);
 }
 
 /* ---- Building ---- */
@@ -250,9 +277,11 @@ static void build_solid(const struct CourseLevel *level, struct CourseMesh *mesh
     }
 }
 
-/* Soil, darker the deeper it is */
+/* Soil, darker the deeper it is, under the top of its own piece of ground (not of one in the air over it) */
 static void build_soil(const struct CourseLevel *level, struct CourseMesh *mesh, int column, int row) {
-    float top = (ground_row(level, column) + 1) * COURSE_CELL;
+    int top_row = row;
+    while (cell(level, column, top_row + 1) == EARTH) top_row++;
+    float top = (top_row + 1) * COURSE_CELL;
     struct Point points[4];
     struct Color colors[4];
     for (int side = 0; side < SIDE_COUNT; side++) {
@@ -421,6 +450,77 @@ static void log_error(const char *path, const char *name, const char *why) {
     if (!file) return;
     fprintf(file, "%s: %s\n", name, why);
     fclose(file);
+}
+
+/* ---- Saving ---- */
+
+#define BUILT_NAME "my-level-"
+#define BUILT_MOST 99
+
+static int file_exists(const char *path, const char *name) {
+    char file_path[PATH_MOST];
+    struct stat info;
+    snprintf(file_path, sizeof(file_path), "%s/%s", path, name);
+    return stat(file_path, &info) == 0;
+}
+
+/* The name to save the level last opened by; 0 if they're all taken */
+static int name_to_save(const char *path, char name[NAME_MOST]) {
+    snprintf(name, NAME_MOST, "%s", last.name);
+    if (strncmp(name, BUILT_NAME, strlen(BUILT_NAME)) == 0) return 1;
+    for (int i = 1; i <= BUILT_MOST; i++) {
+        snprintf(name, NAME_MOST, BUILT_NAME "%d.txt", i);
+        if (!file_exists(path, name)) return 1;
+    }
+    return 0;
+}
+
+/* A section's rows, from its highest with anything in it */
+static void write_section(FILE *file, const struct CourseLevel *level, int section) {
+    int top = level->height - 1;
+    while (top > 0) {
+        int empty = 1;
+        for (int c = 0; c < COURSE_SECTION_WIDTH; c++) empty = empty && level->cells[top][section + c] == NOTHING;
+        if (!empty) break;
+        top--;
+    }
+    for (int row = top; row >= 0; row--) fprintf(file, "%.*s\n", COURSE_SECTION_WIDTH, &level->cells[row][section]);
+}
+
+/* (not a new file to the next course_level_open, which opens it as the last one) */
+static void remember_saved(const char *path, const char *name) {
+    static struct LevelFolder folder;
+    struct LevelFile *known;
+    int now, before = find_file(&last.folder, name);
+    snprintf(last.name, sizeof(last.name), "%s", name);
+    list_folder(path, &folder);
+    now = find_file(&folder, name);
+    if (now < 0) return;
+    if (before < 0 && last.folder.count == FILES_MOST) return;
+    known = &last.folder.files[before >= 0 ? before : last.folder.count++];
+    *known = folder.files[now];
+}
+
+int course_level_save(const char *path, const struct CourseLevel *level) {
+    char name[NAME_MOST], saved[PATH_MOST], writing[PATH_MOST];
+    mkdir(path, 0777); /* (there already, usually) */
+    if (!name_to_save(path, name)) return 0;
+    snprintf(saved, sizeof(saved), "%s/%s", path, name);
+    snprintf(writing, sizeof(writing), "%s/.%s", path, name);
+    FILE *file = fopen(writing, "wb");
+    if (!file) return 0;
+    fprintf(file, "; Built by hand, in the game's build mode\n");
+    for (int section = 0; section < level->width; section += COURSE_SECTION_WIDTH) {
+        if (section > 0) fputc('\n', file);
+        write_section(file, level, section);
+    }
+    int written = !ferror(file);
+    if (fclose(file) != 0 || !written || rename(writing, saved) != 0) {
+        remove(writing);
+        return 0;
+    }
+    remember_saved(path, name);
+    return 1;
 }
 
 int course_level_open(const char *path, int advance, struct CourseLevel *level, struct CourseMesh *mesh, int *failed) {

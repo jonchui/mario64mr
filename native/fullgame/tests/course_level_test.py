@@ -1,4 +1,4 @@
-"""Builds and runs course_level_test.c, and makes a page of Ridgeway with the viewer: python3 course_level_test.py"""
+"""Builds and runs course_level_test.c and course_edit_test.c, and makes a page of Ridgeway with the viewer: python3 course_level_test.py"""
 import subprocess
 import sys
 import tempfile
@@ -19,6 +19,11 @@ class CourseLevelTest(unittest.TestCase):
     def test_level_files(self):
         program = course_view.build(GAME / "tests/course_level_test.c", self.folder)
         result = subprocess.run([program], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_building_a_level(self):
+        program = course_view.build(GAME / "tests/course_edit_test.c", self.folder)
+        result = subprocess.run([program, self.folder], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_viewer_shows_ridgeway(self):

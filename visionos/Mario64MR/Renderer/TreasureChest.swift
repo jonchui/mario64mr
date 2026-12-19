@@ -37,11 +37,50 @@ struct ChestPose: Sendable {
 }
 
 /// Something taken out of the chest: by a pinch on its tile (held by that hand, at the pinch, room metres), or by a
-/// look and a pinch (into the level, near Mario)
+/// fingertip's touch or a look and a pinch (into the level, near Mario)
 struct ChestPick: Sendable {
     var kind: SpawnKind
     var hand: Int?
     var at: SIMD3<Float>
+}
+
+/// One hand's fingertip on the chest's tiles, telling a touch from the start of a pinch (which brings the finger to the
+/// tile too): a touch is a tap (the finger gone again) or a rest on it, with no pinch
+struct TileTouch {
+    /// On a tile this long is a rest; less than a tap's, the finger was only passing through
+    static let rest: TimeInterval = 0.4, shortestTap: TimeInterval = 0.06
+
+    private var tile: SpawnKind?
+    private var since: TimeInterval = 0
+    /// This touch has done its work (or was a pinch's): nothing more until the finger leaves the tiles
+    private var spent = false
+
+    /// Each frame: the tile the finger is on, and whether it may touch now (the tiles still, no pinch). Returns the
+    /// tile it touched, once a touch
+    mutating func update(tile now: SpawnKind?, ready: Bool, time: TimeInterval) -> SpawnKind? {
+        guard ready else {
+            tile = nil
+            spent = now != nil
+            return nil
+        }
+        if spent {
+            if now == nil { spent = false }
+            return nil
+        }
+        if let tile, now == tile {
+            guard time - since >= Self.rest else { return nil }
+            self.tile = nil
+            spent = true
+            return tile
+        }
+        let left = tile
+        tile = now
+        let held = time - since
+        since = time
+        // (slid onto the next tile: not a tap on the last)
+        guard now == nil, let left, held >= Self.shortestTap else { return nil }
+        return left
+    }
 }
 
 /// A treasure chest floating just past the window's lower right corner (or, the level a diorama, on the table beside
@@ -49,7 +88,8 @@ struct ChestPick: Sendable {
 /// the game in the room where this puts it (native/fullgame/unity_chest.inc.h, sm64unity_chest). A fingertip touching it, or a look at it and
 /// a pinch, opens it (and closes it again); open, what it holds floats above it as tiles: enemies, power-up boxes and
 /// another Mario. A pinch on a tile takes one out held in that hand (MarioCarrier carries it on, into the room or
-/// through the window into the level); a look at one and a pinch puts it in the level near Mario.
+/// through the window into the level); a fingertip touching one, or a look at it and a pinch, puts it in the level near
+/// Mario. While it's open every pinch is the chest's: none moves the window, the diorama or Mario.
 final class TreasureChest {
     /// The game's chest, in its units: its base's width, height (to the lid's hinge, along the back of its top) and
     /// depth, and how high the lid rises over it
@@ -85,8 +125,13 @@ final class TreasureChest {
 
     private var touching = [false, false]
     private var wasPinching = [false, false]
-    /// Hands whose pinch began on a tile: theirs until let go (the window's frame doesn't take them)
+    /// Hands whose pinch took something out: the game's until let go (the window's frame doesn't take them)
     private(set) var claimed = [false, false]
+    /// Hands whose pinch began while the chest was open, on a tile or not: the chest's until let go
+    private var captured = [false, false]
+    private var tileTouches = [TileTouch(), TileTouch()]
+    /// How near a tile's middle a pinch takes it, metres
+    private static let pinchReach: Float = 0.06
     private var lastToggle: TimeInterval = -10
     private var bob: Float = 0
 
@@ -104,6 +149,8 @@ final class TreasureChest {
         guard show else {
             touching = [false, false]
             claimed = [false, false]
+            captured = [false, false]
+            tileTouches = [TileTouch(), TileTouch()]
             wasPinching = hands.indices.map { hands[$0].tracked && hands[$0].pinching }
             if wasPinching.count < 2 { wasPinching += [false, false] }
             return ([], [])
@@ -111,23 +158,39 @@ final class TreasureChest {
         var picks: [ChestPick] = [], used = Set<Int>()
         let chestFromRoom = pose.inverse
 
-        // Pinched on a tile (open): taken out, held by that hand
+        // Pinched on a tile (open): taken out, held by that hand. Pinched anywhere else, nothing
+        var nearTile = [false, false]
         for (i, hand) in hands.enumerated() where i < 2 {
             let began = hand.tracked && hand.pinching && !wasPinching[i]
             wasPinching[i] = hand.tracked && hand.pinching
-            if !wasPinching[i] { claimed[i] = false }
+            if !wasPinching[i] { claimed[i] = false; captured[i] = false }
+            if began, isOpen { captured[i] = true }
             guard isOpen, openness > 0.6, hand.tracked else { continue }
-            if let (kind, distance) = nearestTile(to: hand.pinch), distance < 0.04 {
-                if began { claimed[i] = true }
-                if available(kind) { hovered = kind }
-                if began, available(kind) { picks.append(ChestPick(kind: kind, hand: i, at: hand.pinch)) }
+            if let (kind, distance) = nearestTile(to: hand.pinch), distance < Self.pinchReach {
+                nearTile[i] = true
+                guard available(kind) else { continue }
+                hovered = kind
+                if began {
+                    claimed[i] = true
+                    picks.append(ChestPick(kind: kind, hand: i, at: hand.pinch))
+                }
             }
         }
 
-        // A fingertip touching the chest: opens or closes it
+        // A fingertip touching a tile, no pinch: put in the level near Mario
         for (i, hand) in hands.enumerated() where i < 2 {
-            let tips = hand.joints.count == HandState.jointNames.count ? [5, 10, 15, 20, 25].map { hand.joints[$0] }
-                : (hand.tracked ? [hand.reach] : [])
+            let settled = isOpen && openness == 1  // (not as the tiles rise through the hand that opened it)
+            let tile = hand.tracked ? touchedTile(hand.reach) : nil
+            if let tile, settled, available(tile) { hovered = tile }
+            let touched = tileTouches[i].update(tile: tile, ready: settled && !wasPinching[i], time: time)
+            if let touched, available(touched) { picks.append(ChestPick(kind: touched, hand: nil, at: .zero)) }
+        }
+
+        // A fingertip touching the chest: opens it, or closes it (only the index finger's, not pinching: the others
+        // brush it as you reach for a tile)
+        for (i, hand) in hands.enumerated() where i < 2 {
+            let tips = !isOpen && hand.joints.count == HandState.jointNames.count ? [5, 10, 15, 20, 25].map { hand.joints[$0] }
+                : (hand.tracked && !(isOpen && wasPinching[i]) ? [hand.reach] : [])
             let inside = hand.tracked && tips.contains { Self.inChest(chestFromRoom.transform($0)) }
             if inside, !touching[i], time - lastToggle > 0.8 {
                 isOpen.toggle()
@@ -136,10 +199,13 @@ final class TreasureChest {
             touching[i] = inside
         }
 
-        // A look and a pinch: on the chest, opens or closes it; on a tile, puts one in the level near Mario
+        // A look and a pinch: on the chest, opens or closes it; on a tile, puts one in the level near Mario. Open, it
+        // uses them all, so a look past it moves nothing
         for gaze in gazes where gaze.began {
+            if isOpen { used.insert(gaze.id) }
+            // (a hand at the tiles pinches them itself: not a second one for the look)
+            if let i = gaze.hand(in: hands), i < 2, nearTile[i] || claimed[i] { continue }
             if isOpen, openness > 0.6, let kind = gazedTile(gaze) {
-                used.insert(gaze.id)
                 if available(kind) { picks.append(ChestPick(kind: kind, hand: nil, at: .zero)) }
                 continue
             }
@@ -149,6 +215,14 @@ final class TreasureChest {
             }
         }
         return (picks, used)
+    }
+
+    /// `hands` as everything but the chest may use them: no pinch that began while it was open, but one that took
+    /// something out (the game's, to carry it)
+    func sharedHands(_ hands: [HandState]) -> [HandState] {
+        var shared = hands
+        for i in shared.indices where i < 2 && captured[i] && !claimed[i] { shared[i].pinching = false }
+        return shared
     }
 
     func available(_ kind: SpawnKind) -> Bool { spawnable & (1 << UInt32(kind.rawValue)) != 0 }
@@ -217,10 +291,21 @@ final class TreasureChest {
             .min { $0.1 < $1.1 }
     }
 
+    /// The tile a fingertip is on: within its square and a couple of centimetres of it
+    private func touchedTile(_ tip: SIMD3<Float>) -> SpawnKind? {
+        let roomToPose = pose.inverse, tipInPose = roomToPose.transform(tip)
+        let reach = Self.tileSize / 2 + 0.006
+        return SpawnKind.allCases.first { kind in
+            guard let center = tileCenter(kind) else { return false }
+            let offset = simd_abs(tipInPose - roomToPose.transform(center))
+            return offset.x <= reach && offset.y <= reach && offset.z <= 0.02
+        }
+    }
+
     private func gazedTile(_ gaze: GazePinch) -> SpawnKind? {
         for kind in SpawnKind.allCases {
             guard let model = tileModel(kind), let hit = gaze.hit(model.inverse) else { continue }
-            if abs(hit.x) <= 0.65, abs(hit.y) <= 0.65 { return kind }  // (a little bigger than the tile)
+            if abs(hit.x) <= 0.78, abs(hit.y) <= 0.78 { return kind }  // (out to halfway to the next tile)
         }
         return nil
     }

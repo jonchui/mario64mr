@@ -256,8 +256,9 @@ An Xbox controller paired with the headset works too (A = A, X / B = B, triggers
   so you always see the ground under him: when he climbs a mountain it sinks into
   the table (whatever falls below the table is cut away), and when he goes down it rises off it.
 - The treasure chest sits on the table beside the base, on your right, and moves with it. What you take out of it
-  goes into the level: pinch a tile and it's in your fingers over the level, to let go of where you like; look at
-  a tile and pinch, and it's put down near Mario.
+  goes into the level: pinch a tile and it's in your fingers over the level, to let go of where you like; touch a
+  tile with a fingertip, or look at it and pinch, and it's put down near Mario. While the chest is open, pinches only
+  take things out of it: close it to move the level, the window or Mario.
 - On Vision Pro the character button stands on the table on your left, and moves with the base too.
 - On Vision Pro, pausing (or someone's words, a sign's) puts the game's screen on a panel where you're looking,
   a little below your eyes, with the pause menu and the options on it, until you go back to playing.

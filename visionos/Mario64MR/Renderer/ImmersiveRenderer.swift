@@ -334,6 +334,7 @@ final class ImmersiveRenderer: @unchecked Sendable {
         let taken = chest.update(window: cartridge.window, diorama: diorama?.center, show: showChest, hands: hands,
                                  gazes: gazes, eye: eyePosition, time: time, dt: dt)
         gazes.removeAll { taken.usedGazes.contains($0.id) }
+        hands = chest.sharedHands(hands)  // (open, its pinches move nothing else)
         let picks = taken.picks
         let chestPose = chest.gamePose
         // The character button by the window's upper right, or beside a diorama's base on your left

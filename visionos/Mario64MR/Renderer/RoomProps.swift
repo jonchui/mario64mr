@@ -221,18 +221,62 @@ final class RoomProps {
     // ---------------------------------------------------------------- The treasure chest
 
     /// Each kind's pictures from the game, loaded the first time it's drawn (none: a plain tile)
-    private var tilePictures: [SpawnKind: [MTLTexture]] = [:]
-    private func pictures(_ kind: SpawnKind) -> [MTLTexture] {
-        if let p = tilePictures[kind] { return p }
+    private var tilePictures: [ChestTile: [MTLTexture]] = [:]
+    private func pictures(_ tile: ChestTile) -> [MTLTexture] {
+        if let p = tilePictures[tile] { return p }
         let loader = MTKTextureLoader(device: device)
         let options: [MTKTextureLoader.Option: Any] = [.SRGB: true, .generateMipmaps: true]
-        let p = (Self.gamePictures(kind.pictures) ?? []).compactMap { try? loader.newTexture(cgImage: $0, options: options) }
-        tilePictures[kind] = p
+        let p = Self.images(tile).compactMap { try? loader.newTexture(cgImage: $0, options: options) }
+        tilePictures[tile] = p
         return p
+    }
+    private static func images(_ tile: ChestTile) -> [CGImage] {
+        switch tile {
+        case .spawn(let kind): return gamePictures(kind.pictures) ?? []
+        case .build(.earth): return [earthImage()]
+        case .build(.plank): return [plankImage()]
+        case .build(.coin): return gamePictures(["gfx/actors/coin/coin_front.ia16.png"]) ?? []
+        case .build(.goomba): return gamePictures(SpawnKind.goomba.pictures) ?? []
+        case .build(.eraser): return symbolImage("eraser.fill").map { [$0] } ?? []
+        case .build(.undo): return symbolImage("arrow.uturn.backward").map { [$0] } ?? []
+        }
+    }
+    /// (the game's coin is grey, coloured as it's drawn)
+    private static func tint(_ tile: ChestTile) -> SIMD3<Float> { tile == .build(.coin) ? SIMD3(1, 0.85, 0.1) : SIMD3(1, 1, 1) }
+
+    /// The course's blocks, as course_level.c colours them
+    private static func earthImage() -> CGImage {
+        image(CGSize(width: 64, height: 64)) { context in
+            context.setFillColor(CGColor(srgbRed: 0.62, green: 0.4, blue: 0.27, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+            context.setFillColor(CGColor(srgbRed: 0.44, green: 0.75, blue: 0.33, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 18))
+        }
+    }
+    private static func plankImage() -> CGImage {
+        image(CGSize(width: 64, height: 64)) { context in
+            context.clear(CGRect(x: 0, y: 0, width: 64, height: 64))
+            context.setFillColor(CGColor(srgbRed: 0.81, green: 0.6, blue: 0.36, alpha: 1))
+            context.fill(CGRect(x: 0, y: 22, width: 64, height: 16))
+            context.setFillColor(CGColor(srgbRed: 0.54, green: 0.36, blue: 0.24, alpha: 1))
+            context.fill(CGRect(x: 0, y: 38, width: 64, height: 6))
+        }
+    }
+    /// One of the system's symbols, white
+    private static func symbolImage(_ name: String) -> CGImage? {
+        guard let symbol = UIImage(systemName: name)?.withTintColor(.white, renderingMode: .alwaysOriginal) else { return nil }
+        let side: CGFloat = 96, most = side * 0.8, scale = most / max(symbol.size.width, symbol.size.height)
+        let size = CGSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
+        return image(CGSize(width: side, height: side)) { context in
+            UIGraphicsPushContext(context)
+            symbol.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
+            UIGraphicsPopContext()
+        }
     }
     /// Open, what the chest holds above it: dimmed where the level can't spawn it, lit up where a hand's on it (the
     /// chest itself is the game's, drawn by the game in the room: TreasureChest.gamePose)
-    func encodeChest(_ chest: TreasureChest, into encoder: MTLRenderCommandEncoder, eye: GameRenderer.RoomEye) {
+    /// The tool that's the brush is gold.
+    func encodeChest(_ chest: TreasureChest, brush: BuildTool? = nil, into encoder: MTLRenderCommandEncoder, eye: GameRenderer.RoomEye) {
         guard chest.visible, chest.openness > 0.05 else { return }
         // A warm glow out of it as it opens
         let s = TreasureChest.size
@@ -241,21 +285,36 @@ final class RoomProps {
              color: SIMD4(1, 0.78, 0.35, 0.7 * chest.openness), texture: pill, flags: SIMD4(0, 0, 0, 0), blend: true,
              into: encoder, eye: eye)
         // The tiles: a soft card behind each, the game's picture of it in front
-        for kind in SpawnKind.allCases {
-            let on = chest.available(kind), hover = chest.hovered == kind
-            guard let model = chest.tileModel(kind, grow: hover ? 1.12 : 1) else { continue }
-            let pictures = pictures(kind)
+        for tile in chest.tiles {
+            let on = chest.available(tile), hover = chest.hovered == tile, chosen = brush.map { tile == .build($0) } ?? false
+            guard let model = chest.tileModel(tile, grow: hover || chosen ? 1.12 : 1) else { continue }
+            let pictures = pictures(tile), tint = Self.tint(tile)
             let shade: Float = on ? 1 : 0.3
             for (k, picture) in pictures.enumerated() {
                 let half = pictures.count == 2
                 let place = half ? Self.translate(k == 0 ? -0.25 : 0.25, 0, 0.02) * Self.scale(SIMD3(0.5, 1, 1))
                     : Self.translate(0, 0, 0.02) * Self.scale(SIMD3(0.82, 0.82, 1))
-                draw(quad, count: 6, model: model * place, color: SIMD4(shade, shade, shade, 1), texture: picture,
+                draw(quad, count: 6, model: model * place, color: SIMD4(tint * shade, 1), texture: picture,
                      flags: SIMD4(0, 0, 1, 0), blend: false, into: encoder, eye: eye)
             }
-            let card = hover ? SIMD4<Float>(1, 0.85, 0.4, 0.85) : SIMD4<Float>(0.08, 0.06, 0.12, on ? 0.6 : 0.3)
+            let card = hover ? SIMD4<Float>(1, 0.85, 0.4, 0.85) : chosen ? SIMD4<Float>(0.9, 0.65, 0.2, 0.85) : SIMD4<Float>(0.08, 0.06, 0.12, on ? 0.6 : 0.3)
             draw(quad, count: 6, model: model * Self.scale(SIMD3(1.15, 1.15, 1)), color: card, texture: pill,
                  flags: SIMD4(0, 0, 0, 1), blend: true, into: encoder, eye: eye)
+        }
+    }
+
+    /// The piece a building hand has out of the level: its picture just over the pinch, facing `viewer`
+    func encodeCarried(_ builder: LevelBuilder, facing viewer: SIMD3<Float>, into encoder: MTLRenderCommandEncoder,
+                       eye: GameRenderer.RoomEye) {
+        guard let carried = builder.carried, let tool = BuildTool.allCases.first(where: { $0.cell == carried.piece }) else { return }
+        let toViewer = viewer - carried.at
+        guard simd_length(SIMD2(toViewer.x, toViewer.z)) > 1e-3 else { return }
+        let z = simd_normalize(toViewer), x = simd_normalize(simd_cross(SIMD3(0, 1, 0), z)), y = simd_cross(z, x)
+        let size: Float = 0.03, at = carried.at + SIMD3(0, size * 0.7, 0)
+        let model = simd_float4x4(SIMD4(x * size, 0), SIMD4(y * size, 0), SIMD4(z * size, 0), SIMD4(at, 1))
+        for picture in pictures(.build(tool)) {
+            draw(quad, count: 6, model: model, color: SIMD4(Self.tint(.build(tool)), 1), texture: picture,
+                 flags: SIMD4(0, 0, 1, 0), blend: false, into: encoder, eye: eye)
         }
     }
 
@@ -265,14 +324,21 @@ final class RoomProps {
     func chestTrackingAreas(_ chest: TreasureChest, drawable: LayerRenderer.Drawable) -> [(model: simd_float4x4, value: UInt16)] {
         guard chest.visible, chest.openness > 0.6 else { return [] }
         var areas: [(simd_float4x4, UInt16)] = []
-        for kind in SpawnKind.allCases where chest.available(kind) {
-            guard let model = chest.tileModel(kind) else { continue }
-            let area = drawable.addTrackingArea(identifier: .init(rawValue: UInt64(1000 + kind.rawValue)))
+        for tile in chest.tiles where chest.available(tile) {
+            guard let model = chest.tileModel(tile) else { continue }
+            let area = drawable.addTrackingArea(identifier: .init(rawValue: Self.trackingArea(tile)))
             area.addHoverEffect(.automatic)
             let value = area.renderValue.rawValue
             if value != 0 { areas.append((model * Self.scale(SIMD3(1.15, 1.15, 1)), value)) }
         }
         return areas
+    }
+
+    private static func trackingArea(_ tile: ChestTile) -> UInt64 {
+        switch tile {
+        case .spawn(let kind): return UInt64(1000 + kind.rawValue)
+        case .build(let tool): return UInt64(1100 + tool.rawValue)
+        }
     }
 
     // ---------------------------------------------------------------- The character button

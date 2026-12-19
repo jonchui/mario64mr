@@ -113,6 +113,7 @@ final class GameHost {
         }
         #endif
         let carrier = MarioCarrier()
+        var levelBuild = LevelBuild()
         let padReader = PadReader()
         let controllerLog = ControllerLog(folder: URL.documentsDirectory.appending(path: "sm64"))
         let controllerTilt = ControllerTilt()
@@ -184,6 +185,13 @@ final class GameHost {
             }
             let (stageRoom, stageCount) = (sm64unity_stage_room(), sm64unity_stage_count())
             self.room.update { $0.stageRoom = stageRoom; $0.stageCount = stageCount }
+            // Building the side course (docs/build-mode.md): the level held still, your hands' strokes on its cells
+            let dioramaOpen = room.on && !room.mario128 && room.geometry?.diorama == true
+            let buildActions = room.buildActions
+            if !buildActions.isEmpty { self.room.update { $0.buildActions.removeFirst(min(buildActions.count, $0.buildActions.count)) } }
+            let building = levelBuild.update(wanted: room.building && dioramaOpen, actions: buildActions)
+            let (buildable, buildLevel) = (dioramaOpen && sm64unity_build_can() != 0, building ? LevelBuild.level() : nil)
+            self.room.update { $0.buildable = buildable; $0.buildLevel = buildLevel }
             // Your hands and Mario
             if room.mario128 {
                 carrier.reset()  // (no window to take him through: the room holds him, Mario128Stage)
@@ -198,9 +206,10 @@ final class GameHost {
             } else if room.on, let geometry = room.geometry, geometry.diorama {
                 let picks = room.picks
                 if !picks.isEmpty { self.room.update { $0.picks.removeFirst(min(picks.count, $0.picks.count)) } }
-                carrier.touchDiorama(hands: room.hands, geometry: geometry, marioHand: room.marioHand,
-                                     creatureHand: room.creatureHand, picks: picks)
-                let creatures = MarioCarrier.creatures()
+                // (building, they touch nothing in it but its cells)
+                carrier.touchDiorama(hands: building ? [] : room.hands, geometry: geometry, marioHand: building ? nil : room.marioHand,
+                                     creatureHand: building ? nil : room.creatureHand, picks: picks)
+                let creatures = building ? [] : MarioCarrier.creatures()
                 self.room.update { $0.creatures = creatures }
             } else {
                 carrier.reset()

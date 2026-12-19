@@ -267,6 +267,14 @@ An Xbox controller paired with the headset works too (A = A, X / B = B, triggers
   goes into the level: pinch a tile and it's in your fingers over the level, to let go of where you like; touch a
   tile with a fingertip, or look at it and pinch, and it's put down near Mario. While the chest is open, pinches only
   take things out of it: close it to move the level, the window or Mario.
+- On Vision Pro, in the side course (the pipe nearer the castle), the chest holds tools to build the level with
+  instead. Open it to build, close it to play. Building, everything holds still, and the level grows to a size your
+  fingers can work in.
+  - Pinch a block, plank, coin or Goomba off its tile and let go of it in the level.
+  - Or touch a tile (it turns gold), then pinch and drag in the level to lay a row. Touch it again to stop.
+  - Pinch anything in the level to move it; let go of it outside and it's gone. The pipes and the flag only move.
+  - There's an eraser and an undo. It saves as you go, as a level of your own
+    ([native/fullgame/course](native/fullgame/course/README.md)).
 - On Vision Pro the character button stands on the table on your left, and moves with the base too.
 - On Vision Pro, pausing (or someone's words, a sign's) puts the game's screen on a panel where you're looking,
   a little below your eyes, with the pause menu and the options on it, until you go back to playing.

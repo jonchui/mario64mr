@@ -94,6 +94,7 @@ final class ImmersiveRenderer: @unchecked Sendable {
     private let latestRoom = OSAllocatedUnfairLock<RoomMesh?>(uncheckedState: nil)
     /// The treasure chest by the window, and what was taken out of it this frame
     private let chest = TreasureChest()
+    private let builder = LevelBuilder()
     /// Who Mario's played as, by the window's other corner
     private let characters = CharacterButton()
     /// (the simulator's stand-in room's planes)
@@ -328,14 +329,18 @@ final class ImmersiveRenderer: @unchecked Sendable {
         let stage = link.current.stage
         // The treasure chest by the window, or beside a diorama's base: in a course, the window open, Mario playing
         // (not in a cutscene) (looks it used aren't the frame's)
+        // (the side course a diorama: the chest holds tools, and open, the level's built on: docs/build-mode.md)
         chest.spawnable = link.current.spawnable
+        chest.holdsTools = diorama != nil && link.current.buildable
+        let buildLevel = chest.holdsTools && chest.isOpen ? link.current.buildLevel : nil
+        chest.building = buildLevel != nil
         let showChest = cartridge.isOpen && stage == 3 && gameFrame?.title == nil && chest.spawnable != 0
         if !showChest, chest.isOpen { chest.close() }
         let taken = chest.update(window: cartridge.window, diorama: diorama?.center, show: showChest, hands: hands,
                                  gazes: gazes, eye: eyePosition, time: time, dt: dt)
         gazes.removeAll { taken.usedGazes.contains($0.id) }
         hands = chest.sharedHands(hands)  // (open, its pinches move nothing else)
-        let picks = taken.picks
+        let picks = taken.picks, building = chest.holdsTools && chest.isOpen
         let chestPose = chest.gamePose
         // The character button by the window's upper right, or beside a diorama's base on your left
         characters.current = Int(link.current.character)
@@ -346,12 +351,18 @@ final class ImmersiveRenderer: @unchecked Sendable {
                                        hands: hands, gazes: gazes, eye: eyePosition, time: time, dt: dt)
         gazes.removeAll { chosen.usedGazes.contains($0.id) }
         let figures = characters.gameFigures
+        // The level's cells under your hands: what they do to them, for the game
+        let busyHands = Set((0..<2).filter { chest.claimed[$0] || characters.claimed[$0] })
+        let buildActions = builder.update(level: buildLevel, roomFromWorld: diorama?.roomFromWorld() ?? matrix_identity_float4x4,
+                                          hands: hands, picks: taken.tools, busy: busyHands)
+        diorama?.building = buildLevel != nil
+        diorama?.buildHand = builder.hand
         // Held by its lower part over a table (or the floor): the circle shows where it would go down
         let low = cartridge.heldLow
         let circle = low.flatMap { Self.circle(under: $0.bottom, planes: planes) }
-        // (a pinch that began on one of the chest's tiles isn't the window's)
+        // (a pinch that began on one of the chest's tiles isn't the window's, nor the level's)
         var windowHands = hands
-        for i in windowHands.indices where i < 2 && (chest.claimed[i] || characters.claimed[i]) { windowHands[i].pinching = false }
+        for i in windowHands.indices where busyHands.contains(i) || i == builder.hand { windowHands[i].pinching = false }
         cartridge.update(hands: windowHands, gazes: gazes, eye: eyePosition, planes: planes, floor: min(0, head.columns.3.y - 1.5),
                          dt: dt, controls: controls)
         if let low, let circle, stage == 3, let gameFrame, !cartridge.holding.contains(low.hand),
@@ -484,6 +495,7 @@ final class ImmersiveRenderer: @unchecked Sendable {
             $0.facing = SIMD2(levelBack.x, levelBack.z)
             $0.geometry = geometry; $0.hands = hands; $0.dioramaForward = dioramaForward; $0.busy = busy
             $0.marioHand = marioHand; $0.creatureHand = creatureHand
+            $0.building = building; $0.buildActions += buildActions
             $0.picks += picks; $0.chest = chestPose; $0.figures = figures
             if let pick = chosen.pick { $0.characterPick = Int32(pick); $0.character = Int32(pick) }
         }
@@ -551,7 +563,8 @@ final class ImmersiveRenderer: @unchecked Sendable {
                 // The handle, and where the window will go down, last: they're blended (into depth only where they
                 // show), so whatever came after them (Mario out in the room) would paint over
                 // their soft edges
-                props.encodeChest(chest, into: encoder, eye: eye)
+                props.encodeChest(chest, brush: builder.brush, into: encoder, eye: eye)
+                props.encodeCarried(builder, facing: eyePosition, into: encoder, eye: eye)
                 props.encodeCharacters(characters, into: encoder, eye: eye)
                 if diorama == nil, cartridge.isOpen {
                     props.encodeHandle(placement, held: !cartridge.holding.isEmpty, into: encoder, eye: eye)
@@ -729,7 +742,7 @@ final class ImmersiveRenderer: @unchecked Sendable {
             return h
         }
         if chestSince == nil {
-            guard stage == 3, chest.available(.goomba) else { return ([], []) }  // (past the intro: Mario's to play)
+            guard stage == 3, chest.available(.spawn(.goomba)) else { return ([], []) }  // (past the intro: Mario's to play)
             chestSince = time
         }
         let s = time - chestSince!
@@ -740,7 +753,7 @@ final class ImmersiveRenderer: @unchecked Sendable {
             let k = Float(1 - abs(s - 2.5) * 2)
             return ([HandState(), hand(middle + up * 0.04 + front * (0.15 - 0.13 * k), pinching: false)], [])
         }
-        if s > 4.5 && s < 8, let tile = chest.tileCenter(.goomba), let to = link.current.debugRelease {
+        if s > 4.5 && s < 8, let tile = chest.tileCenter(.spawn(.goomba)), let to = link.current.debugRelease {
             if chestHandFrom == nil { chestHandFrom = tile }
             let from = chestHandFrom!, over = SIMD3(to.x, max(from.y, to.y) + 0.08, to.z)
             let k = Float(min(max((s - 5) / 2.2, 0), 1))
@@ -749,7 +762,7 @@ final class ImmersiveRenderer: @unchecked Sendable {
             return ([HandState(), hand(p, pinching: s > 4.8 && s < 7.4)], [])
         }
         for (at, kind) in [(9.0, SpawnKind.coinBox), (11.0, .mario), (12.5, .mario)] where s > at && s < at + 0.3 {
-            guard let tile = chest.tileCenter(kind) else { break }
+            guard let tile = chest.tileCenter(.spawn(kind)) else { break }
             let p = eye + SIMD3(0.15, -0.45, -0.25)
             let id = 3_000_000 + Int(at * 10)
             let gaze = GazePinch(id: id, began: chestGazed.insert(id).inserted, origin: eye,
@@ -1205,6 +1218,13 @@ final class RoomLink: @unchecked Sendable {
         /// which kinds it can spawn now, bits by SpawnKind
         var picks: [ChestPick] = []
         var spawnable: UInt32 = 0
+        /// Building the side course: wanted (the chest open on its tools), and what your hands do to it since the
+        /// game last looked (it takes them); and (from the game) whether the level is one to build on, and its cells
+        /// once it's being built on
+        var building = false
+        var buildActions: [BuildAction] = []
+        var buildable = false
+        var buildLevel: BuildLevel?
         /// The chest for the game to draw in the room (the game's own), when it's shown
         var chest: ChestPose?
         /// The character button's figures for the game to draw in the room (CharacterButton.gameFigures); who was

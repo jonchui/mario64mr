@@ -132,8 +132,9 @@ EXPORT int sm64unity_build(int on) {
     if (!on && build.on) build_end();
     return build.on;
 }
-/* The level's cells, the lowest row first, COURSE_COLUMNS_MOST to a row; its left side, and how many across and up */
-EXPORT const char *sm64unity_build_cells(float *left, int *columns, int *rows) {
+/* The level's cells, the lowest row first, `stride` from one row to the next; its left side, and how many across and up */
+EXPORT const char *sm64unity_build_cells(float *left, int *columns, int *rows, int *stride) {
+    *stride = COURSE_COLUMNS_MOST;
     *left = course_level_x(&course_level, 0);
     *columns = course_level.width;
     *rows = COURSE_ROWS_MOST;

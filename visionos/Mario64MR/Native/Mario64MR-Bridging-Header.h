@@ -64,6 +64,16 @@ void sm64unity_room_objects_return(void);
 unsigned int sm64unity_spawn_available(void);
 int sm64unity_spawn_held(int kind, int in_room, float x, float y, float z);
 int sm64unity_spawn_near_mario(int kind);
+// (unity_build.inc.h: the side course built on by hand; a brush or a piece is its level file's character)
+int sm64unity_build_can(void);
+int sm64unity_build(int on);
+const char *sm64unity_build_cells(float *left, int *columns, int *rows, int *stride);
+int sm64unity_build_press(int brush, int column, int row);
+void sm64unity_build_take(int piece);
+void sm64unity_build_drag(int inside, int column, int row);
+void sm64unity_build_release(void);
+int sm64unity_build_undo(void);
+int sm64unity_build_unsaved(void);
 // (unity_chest.inc.h: the chest itself, the game's own, drawn in the room; room game units, radians)
 void sm64unity_chest(int show, float x, float y, float z, float yaw, float lid, float scale);
 // (unity_character.inc.h: who Mario's played as (a number out of range leaves it), how many there are, each one's

@@ -394,8 +394,9 @@ final class ImmersiveRenderer: @unchecked Sendable {
                     diorama.newLevel(mario: mario, levelCenter: gameFrame.levelCenter())
                     dioramaArea = gameFrame.area
                 }
-                // (hands are for the base, not the game; but one holding what it took out of the chest, for the game)
-                for i in hands.indices where !(i < 2 && chest.claimed[i]) { hands[i].pinching = false }
+                // (hands are for the base, not the game; but one holding Mario, or what it took out of the chest, for
+                // the game)
+                for i in hands.indices where !(i < 2 && chest.claimed[i]) && i != diorama.marioHand { hands[i].pinching = false }
                 for i in hands.indices where i < 2 && characters.claimed[i] { hands[i].pinching = false }
             }
         } else {
@@ -472,10 +473,12 @@ final class ImmersiveRenderer: @unchecked Sendable {
         // (the controllers holding something: their sticks and triggers aren't the game's)
         let busy = cartridge.holding.union(diorama?.holding ?? []).intersection(controls.keys)
         let dioramaForward = windowed ? nil : diorama?.forwardInWorld(eyeForward: lookForward)
+        let marioHand = windowed ? nil : diorama?.marioHand
         link.update { [hands] in
             $0.head = SIMD3(headInView.x, headInView.y, headInView.z); $0.up = up
             $0.facing = SIMD2(levelBack.x, levelBack.z)
             $0.geometry = geometry; $0.hands = hands; $0.dioramaForward = dioramaForward; $0.busy = busy
+            $0.marioHand = marioHand
             $0.picks += picks; $0.chest = chestPose; $0.figures = figures
             if let pick = chosen.pick { $0.characterPick = Int32(pick); $0.character = Int32(pick) }
         }
@@ -1092,7 +1095,7 @@ extension ImmersiveRenderer {
         link.update {
             $0.head = SIMD3(headInView.x, headInView.y, headInView.z); $0.up = up
             $0.facing = SIMD2(levelBack.x, levelBack.z)
-            $0.geometry = geometry; $0.hands = []; $0.dioramaForward = forward; $0.busy = []; $0.chest = nil; $0.figures = []
+            $0.geometry = geometry; $0.hands = []; $0.marioHand = nil; $0.dioramaForward = forward; $0.busy = []; $0.chest = nil; $0.figures = []
         }
 
         let mesh = roomMesh.withLockUnchecked { $0 }
@@ -1177,6 +1180,8 @@ final class RoomLink: @unchecked Sendable {
         var stage: Int32 = 0
         /// In a diorama: your forward in the game's world, for the stick to move Mario the way you look
         var dioramaForward: SIMD3<Float>?
+        /// In a diorama: the hand carrying Mario (Diorama.marioHand)
+        var marioHand: Int?
         /// The Sense controllers (by side, 0 left, 1 right) whose grip holds the cartridge, the window or the base:
         /// their stick and trigger work it, not the game
         var busy: Set<Int> = []

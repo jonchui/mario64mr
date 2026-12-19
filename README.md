@@ -421,7 +421,8 @@ becomes a diorama on it. Look at it and pinch (anywhere, your hand can stay in y
 with both hands to turn and scale it; pinching its base works too. The gamepad's right stick (the arrow keys on a
 keyboard) turns it left / right and zooms it up / down, in place of the camera; click it in (R3, or C on a keyboard)
 to bring Mario back to the middle of the base (it then turns about him there). Press L1 (or V on a keyboard) to step
-its zoom: smallest, middle, largest, and round again.
+its zoom: smallest, middle, largest, and round again. Pinch Mario himself to pick him up and
+put him down anywhere in the level (with no ground under him there, he goes back to where you picked him up).
 Press the Digital Crown to end it: the window comes back in front of you (press it again for the flat window).
 With a DualSense: Cross = A, Square / Circle = B, L2 = Z, R2 (or R1) = R, L1 = L (a diorama's zoom), right stick = C
 buttons; Options, Triangle, Share or the touchpad (clicked) = Start. A DualShock 4 is the same. `Documents/sm64/controllers.log` says what the game gets of them.

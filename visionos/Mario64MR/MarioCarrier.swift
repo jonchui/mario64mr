@@ -45,6 +45,12 @@ final class MarioCarrier {
     private var lastPalm: [SIMD3<Float>?] = [nil, nil]
     private var heldFrom = SIMD3<Float>.zero     // (where he was in the level when picked up: back there if he can't go out)
     var roomHasSurfaces = false
+    /// Mario in a diorama: carried by a pinch; or lost to the game (a warp, a cutscene) until that pinch ends
+    private enum DioramaCarry { case none, carrying, lost }
+    private var dioramaCarry = DioramaCarry.none
+    private var dioramaPoint = SIMD3<Float>.zero  // (where he's carried to, in the level)
+    /// How far below the pinch he hangs there, game units (about his height: held by the top of his head)
+    private static let dioramaHang: Float = 150
 
     /// How far below the pinch he hangs (he's held by the top of his head), metres
     private let hang: Float = 0.12
@@ -53,6 +59,7 @@ final class MarioCarrier {
     static let roomObjects = 16
 
     func update(hands: [HandState], geometry g: RoomGeometry, picks: [ChestPick] = []) {
+        putDownInDiorama()  // (the window's back)
         let camera = Self.camera(), worldFromView = camera.inverse
         let viewFromRoom = g.roomFromView.inverse
         func inGame(_ p: SIMD3<Float>) -> Bool {
@@ -221,10 +228,10 @@ final class MarioCarrier {
         }
     }
 
-    /// A diorama: nothing to carry or stand on, but your fingers over the level collect what they touch (coins,
-    /// stars, 1-ups). What's taken out of the treasure chest beside it goes into the level: by a pinch, held at the
+    /// A diorama: Mario is carried by `marioHand` (Diorama's) and put down where it lets go. Nothing to stand on, but
+    /// your fingers over the level collect what they touch (coins, stars, 1-ups). What's taken out of the treasure chest beside it goes into the level: by a pinch, held at the
     /// pinch (in the level where your fingers are over it) and let go of there; by a look, near Mario
-    func touchDiorama(hands: [HandState], geometry g: RoomGeometry, picks: [ChestPick] = []) {
+    func touchDiorama(hands: [HandState], geometry g: RoomGeometry, marioHand: Int? = nil, picks: [ChestPick] = []) {
         // (as reset, but what the chest gave a hand stays held, in the level)
         if held != nil || holdingInRoom || g.worldFromRoom == nil {
             let keep = holdingInRoom ? nil : holding
@@ -245,6 +252,7 @@ final class MarioCarrier {
             return
         }
         func world(_ p: SIMD3<Float>) -> SIMD3<Float> { xyz(worldFromRoom * SIMD4(p, 1)) }
+        carryInDiorama(marioHand.flatMap { hands.indices.contains($0) ? hands[$0] : nil }.map { world($0.steady) })
         Self.touch(hands, where: { _ in true }, world)
         for pick in picks {
             guard let i = pick.hand, i < hands.count, hands[i].tracked, holding == nil else {
@@ -269,6 +277,29 @@ final class MarioCarrier {
                 sm64unity_object_release(v.x, v.y, v.z)
             }
         }
+    }
+
+    /// A step of carrying Mario in a diorama by a pinch at `pinch` (in the level), or of no longer (nil)
+    private func carryInDiorama(_ pinch: SIMD3<Float>?) {
+        guard let pinch else { putDownInDiorama(); return }
+        if dioramaCarry == .none {
+            // (not in a cutscene, nor with a menu up)
+            var state = [Float](repeating: 0, count: 8)
+            let free = sm64unity_mario(&state) == 2 && sm64unity_carry_mode() == 0 && sm64unity_menu() == 0
+            dioramaCarry = free ? .carrying : .lost
+            if free { heldFrom = SIMD3(state[0], state[1], state[2]) }
+        } else if dioramaCarry == .carrying, sm64unity_carry_mode() != 1 {
+            dioramaCarry = .lost  // (gone to another level, say)
+        }
+        guard dioramaCarry == .carrying else { return }
+        dioramaPoint = pinch - SIMD3(0, Self.dioramaHang, 0)
+        _ = sm64unity_carry(1, dioramaPoint.x, dioramaPoint.y, dioramaPoint.z, 0, 0, 0)
+    }
+
+    /// Let go of in a diorama: onto the ground there, or with none, back where he was picked up
+    private func putDownInDiorama() {
+        if dioramaCarry == .carrying { _ = sm64unity_put_down(dioramaPoint.x, dioramaPoint.y, dioramaPoint.z) }
+        dioramaCarry = .none
     }
 
     /// The hands' joints (fingertips too, which their surface leaves out) where `inside` says, into the game's
@@ -304,11 +335,13 @@ final class MarioCarrier {
             heldFrom = xyz(camera.inverse * (viewFromRoom * edge))
         }
         held = nil
+        if dioramaCarry == .carrying { dioramaCarry = .lost }
         _ = sm64unity_carry(0, heldFrom.x, heldFrom.y, heldFrom.z, 0, 0, 0)
     }
 
     /// Out of the room: hands let go of
     func reset() {
+        putDownInDiorama()
         if held != nil {
             held = nil
             _ = sm64unity_carry(0, heldFrom.x, heldFrom.y, heldFrom.z, 0, 0, 0)

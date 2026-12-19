@@ -75,10 +75,18 @@ int course_checkpoint(void) { return course.checkpoint; }
 /* Right or left, whichever `yaw` is nearer to */
 static s16 course_way(s16 yaw) { return sins(yaw) >= 0.f ? COURSE_RIGHT : COURSE_LEFT; }
 
-/* Does Mario play by the course's rules now? (Not out in the room, nor in a pipe) */
+extern int unity_mario_held(void); /* (unity_mr.c) */
+/* Does Mario play by the course's rules now? (Not held, nor out in the room, nor in a pipe) */
 static int course_rules(struct MarioState *m) {
-    return course_here() && m == gMarioState && !unity_room_depth
+    return course_here() && m == gMarioState && !unity_room_depth && !unity_mario_held()
         && (m->action & ACT_GROUP_MASK) != ACT_GROUP_CUTSCENE;
+}
+
+/* Put down in the course by a hand (sm64unity_put_down): on its line, and not on what's below it */
+void course_put_down(float *z, float *lowest) {
+    if (!course_here()) return;
+    *z = 0.f;
+    *lowest = COURSE_FALL_Y;
 }
 
 /* As Mario's step begins, the stick just read (update_mario_joystick_inputs) */

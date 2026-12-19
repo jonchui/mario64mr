@@ -322,6 +322,36 @@ EXPORT int sm64unity_carry(int mode, float x,float y,float z,float vx,float vy,f
     return 1;
 }
 
+/* The ground under a point of the level that Mario can be put down on: 0 if there's none, or only what kills him */
+#define PUT_DOWN_MOST 600.f /* (how far over it he's let go: from higher up the fall would hurt him) */
+#define PUT_DOWN_SUNK 1500.f /* (how far into the ground the hand can be and still mean the ground above it) */
+extern void course_put_down(float *z, float *lowest);
+static int ground_to_put_down_on(float x,float y,float z,float lowest,float *height) {
+    struct Surface *floor;
+    if (fabsf(x)>=LEVEL_BOUNDARY_MAX || fabsf(z)>=LEVEL_BOUNDARY_MAX || fabsf(y)>30000.f) return 0;
+    *height=find_floor(x,y,z,&floor);
+    return floor && floor->type!=SURFACE_DEATH_PLANE && floor->type!=SURFACE_VERTICAL_WIND && *height>=lowest;
+}
+/* Mario, held in the level (carry mode 1), let go of at a point of it: he drops onto the ground there. 0: no ground
+ * to land on there, so he's back where he was picked up */
+EXPORT int sm64unity_put_down(float x,float y,float z) {
+    if (carry_mode!=1 || !gMarioObject || !gMarioState) return 0;
+    float height, lowest=-LEVEL_BOUNDARY_MAX;
+    if (!isfinite(x)||!isfinite(y)||!isfinite(z)) { return_to_game(); return 0; }
+    course_put_down(&z,&lowest);
+    if (!ground_to_put_down_on(x,y,z,lowest,&height) && !ground_to_put_down_on(x,y+PUT_DOWN_SUNK,z,lowest,&height)) {
+        return_to_game();
+        gMarioState->peakHeight=gMarioState->pos[1];
+        return 0;
+    }
+    if (y<height) y=height;
+    if (y>height+PUT_DOWN_MOST) y=height+PUT_DOWN_MOST;
+    sm64unity_carry(0,x,y,z,0,0,0);
+    unity_skip_interpolation();
+    gMarioState->peakHeight=y;
+    return 1;
+}
+
 s32 unity_execute_mario_action(struct Object *o) {
     if (carry_mode && (gCurrLevelNum!=carry_level || gCurrAreaIndex!=carry_area)) {
         carry_mode=0;

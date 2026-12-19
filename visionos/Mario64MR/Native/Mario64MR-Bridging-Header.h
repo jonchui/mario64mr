@@ -85,6 +85,7 @@ int sm64unity_stage_count(void);
 float sm64unity_room_floor(float x, float y, float z);
 int sm64unity_carry(int mode, float x, float y, float z, float vx, float vy, float vz);
 int sm64unity_carry_mode(void);
+int sm64unity_put_down(float x, float y, float z);
 void sm64unity_room_facing(int on, float x, float z);
 int sm64unity_mario(float *state);
 int sm64unity_mario_on_hand(void);

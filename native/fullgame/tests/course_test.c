@@ -27,6 +27,8 @@ int sm64unity_stage(void);
 void sm64unity_cursor(int, float, float);
 void sm64unity_mr_geometry(int);
 int sm64unity_render_current(void);
+int sm64unity_carry(int, float, float, float, float, float, float);
+int sm64unity_put_down(float, float, float);
 int course_cleared(void);
 int course_falls(void);
 int course_checkpoint(void);
@@ -213,6 +215,21 @@ int main(int argc, char **argv) {
     CHECK(gLakituState.pos[2] > standing + 600.f, "until he lands (%.0f)", gLakituState.pos[2]);
     ticks(90);
     CHECK(fabsf(gLakituState.pos[2] - standing) < 20.f, "then comes back in (%.0f)", gLakituState.pos[2]);
+
+    Vec3f stood;
+    vec3f_copy(stood, m->pos);
+    s16 unhurt = m->health;
+    for (int i = 0; i < 30; i++) { sm64unity_carry(1, stood[0] + i * 10, -2000, 900, 0, 0, 0); tick(0, 0, 0); }
+    CHECK(course_falls() == 0 && m->health == unhurt, "held by a hand below the course, he hasn't fallen off it");
+    CHECK(sm64unity_put_down(stood[0] + 300, stood[1] + 500, 900) == 1, "put down off to one side of it");
+    ticks(60);
+    CHECK(fabsf(m->pos[2]) < 1.f && fabsf(m->pos[0] - stood[0] - 300) < 30.f && m->pos[1] >= 150.f,
+          "he's on its line (%.0f %.0f %.0f)", m->pos[0], m->pos[1], m->pos[2]);
+    sm64unity_carry(1, -7900, 400, 0, 0, 0, 0);
+    tick(0, 0, 0);
+    CHECK(sm64unity_put_down(-7900, 400, 0) == 0, "over no ground, he's back where he was picked up");
+    ticks(60);
+    CHECK(course_falls() == 0 && fabsf(m->pos[0] - stood[0] - 300) < 30.f, "with no fall counted (%.0f)", m->pos[0]);
 
     s16 health = m->health;
     drop_mario(course_current()->checkpoints[0][0] + 300.f, -800.f, 0.f);

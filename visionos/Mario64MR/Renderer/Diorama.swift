@@ -11,6 +11,8 @@ import simd
 ///   too; with two it turns (about the level's middle) and scales. The camera stick turns it (left / right) and zooms
 ///   it (up / down); clicked in (R3), it brings Mario back to the base's centre, and from then on it turns about
 ///   there. L1 (GamePad.zoomPressed) steps its zoom: smallest, middle, largest, and round again. It ends with the room (the Digital Crown).
+/// - Pinch Mario himself and he's carried (marioHand; MarioCarrier puts him where the hand is), the level staying
+///   as it is meanwhile.
 /// - It goes on through the whole game: out of a level (the star select, the title, the file select) the game's in a
 ///   window where you look (ImmersiveRenderer.screenWindow), the level gone meanwhile; into the next, and from level
 ///   to level and area to area, each rises out of the base again with Mario at its centre (newLevel).
@@ -43,6 +45,10 @@ final class Diorama {
     private var grips: [Int: Grip] = [:]
     private var twoFrom: (angle: Float, distance: Float, yaw: Float, scale: Float)?
     private var wasPinching = [false, false]
+    /// The hand whose pinch carries Mario (0 left, 1 right): it doesn't move the level
+    private(set) var marioHand: Int?
+    /// How near a pinch has to be to him, metres (more as he's drawn bigger), and half his height, game units
+    private static let marioReach: Float = 0.04, marioHalfHeight: Float = 80
 
     /// Put down at `center` (on the table), the level turned so you look along the game camera's view, Mario at the
     /// base's centre
@@ -119,14 +125,15 @@ final class Diorama {
     func update(hands: [HandState], gazes: [GazePinch], cameraStick: SIMD2<Float>, recenter: Bool, cycleZoom: Bool = false,
                 mario: SIMD3<Float>?, dt: Float, controls: [Int: ControllerControl] = [:]) {
         appear = min(1, appear + dt / 0.8)
-        if let mario {  // (follow his height smoothly: jumps barely move it)
+        // (carried, he's where the hand is: a level that followed him would sink from under it)
+        if let mario, marioHand == nil {  // (follow his height smoothly: jumps barely move it)
             followY = followY.map { $0 + (mario.y - $0) * min(1, dt * 1.5) } ?? mario.y
         }
         // R3: the level glides so Mario stands on the base's centre again (turned and sized as it is), and turns
         // about there from then on
         if recenter && !wasRecentering { recentering = 0.6 }
         wasRecentering = recenter
-        if recentering > 0, let mario {
+        if recentering > 0, let mario, marioHand == nil {
             recentering -= dt
             let target = SIMD2(mario.x, mario.z)
             pivot = target
@@ -157,10 +164,11 @@ final class Diorama {
             let held = grip.gaze.map { gazeById[$0] != nil } ?? (hands[i].tracked && hands[i].pinching)
             if !held { grips[i] = nil; twoFrom = nil }
         }
+        carryMario(hands: hands, mario: mario)
         // Take hold: pinching the base
         for (i, hand) in hands.enumerated() {
             let pinching = hand.tracked && hand.pinching
-            if pinching && !wasPinching[i] && grips[i] == nil {
+            if pinching && !wasPinching[i] && grips[i] == nil && marioHand != i {
                 let p = hand.pinch, flat = SIMD2(p.x - center.x, p.z - center.z)
                 if simd_length(flat) < Self.radius + 0.06, abs(p.y - table) < 0.12 {
                     grips[i] = Grip(from: p, gaze: nil); twoFrom = nil
@@ -172,7 +180,8 @@ final class Diorama {
         for gaze in gazes where gaze.began {
             guard grips.count == 1 || hit(origin: gaze.origin, direction: gaze.direction) else { continue }
             // (which hand: as the system says, else the tracked pinch nearest it, else whichever is free)
-            guard let i = gaze.hand(in: hands) ?? (0..<2).first(where: { grips[$0] == nil }), grips[i]?.gaze == nil else { continue }
+            guard let i = gaze.hand(in: hands) ?? (0..<2).first(where: { grips[$0] == nil && $0 != marioHand }),
+                  grips[i]?.gaze == nil, i != marioHand else { continue }
             guard let from = hands[i].tracked ? hands[i].pinch : gaze.position else { continue }
             grips[i] = Grip(from: from, gaze: gaze.id); twoFrom = nil
         }
@@ -195,6 +204,22 @@ final class Diorama {
             center += p - from
             marioHeight += p.y - from.y
             grips[i]!.from = p
+        }
+    }
+
+    /// A pinch that begins at Mario picks him up, until it ends. (The system may have said first that it was one
+    /// looking at the level: the level is let go of)
+    private func carryMario(hands: [HandState], mario: SIMD3<Float>?) {
+        if let i = marioHand, !(hands[i].tracked && hands[i].pinching) { marioHand = nil }
+        guard marioHand == nil, let mario else { return }
+        let middle = roomFromWorld() * SIMD4(mario.x, mario.y + Self.marioHalfHeight, mario.z, 1)
+        let at = SIMD3(middle.x, middle.y, middle.z), reach = Self.marioReach + Self.marioHalfHeight * scale
+        for (i, hand) in hands.enumerated() where hand.tracked && hand.pinching && !wasPinching[i] {
+            guard hand.grabsMario, !hand.palmUp, simd_distance(hand.pinch, at) < reach else { continue }
+            marioHand = i
+            grips[i] = nil
+            twoFrom = nil
+            return
         }
     }
 

@@ -19,6 +19,7 @@
 #include "game/object_helpers.h"
 #include "game/mario.h"
 #include "game/interaction.h"
+#include "engine/math_util.h"
 #include "pc/cliopts.h"
 #include "pc/unity_options.h"
 
@@ -37,6 +38,7 @@ int sm64unity_object_hold(float, float, float);
 void sm64unity_object_release(float, float, float);
 int sm64unity_carry(int, float, float, float, float, float, float);
 int sm64unity_carry_mode(void);
+int sm64unity_put_down(float, float, float);
 
 static int failures;
 #define CHECK_QUIET(c) do { if (!(c)) { printf("  FAIL held\n"); failures++; } } while (0)
@@ -182,6 +184,33 @@ int main(int argc, char **argv) {
     ticks(60);
     CHECK((p->activeFlags & ACTIVE_FLAG_ACTIVE) && p->oPosY < dropped - 100, "let go of, it falls (%.0f down)", dropped - p->oPosY);
     CHECK(sm64unity_object_grab(t->oPosX, t->oPosY + 20, t->oPosZ, 30) == 0, "a Thwomp can't be pinched");
+
+    printf("Mario picked up and put down in the level (a diorama's):\n");
+    struct MarioState *m = gMarioState;
+    Vec3f from;
+    vec3f_copy(from, m->pos);
+    s16 health = m->health;
+    for (int i = 0; i < 20; i++) { sm64unity_carry(1, from[0] - i * 25, from[1] + i * 200, from[2], 0, 0, 0); tick(0); }
+    CHECK(sm64unity_carry_mode() == 1 && m->pos[1] > from[1] + 3000, "he goes where the hand does (%.0f up)", m->pos[1] - from[1]);
+    CHECK(sm64unity_put_down(from[0] - 475, from[1] + 3800, from[2]) == 1, "let go of high over the ground, he's put down there");
+    ticks(60);
+    CHECK(sm64unity_carry_mode() == 0 && fabsf(m->pos[0] - from[0] + 475) < 30 && fabsf(m->pos[1] - m->floorHeight) < 5,
+          "he stands there (%.0f along, %.0f over the ground)", m->pos[0] - from[0], m->pos[1] - m->floorHeight);
+    CHECK(m->health == health, "and isn't hurt (%x, was %x)", m->health, health);
+    Vec3f stood;
+    vec3f_copy(stood, m->pos);
+    sm64unity_carry(1, stood[0], stood[1] + 300, stood[2], 0, 0, 0);
+    tick(0);
+    CHECK(sm64unity_put_down(stood[0], m->floorHeight - 400, stood[2]) == 1, "let go of in the ground, he's put down on it");
+    ticks(60);
+    CHECK(fabsf(m->pos[1] - stood[1]) < 30, "he stands on it (%.0f, was %.0f)", m->pos[1], stood[1]);
+    sm64unity_carry(1, 20000, 500, 0, 0, 0, 0);
+    tick(0);
+    CHECK(sm64unity_put_down(20000, 500, 0) == 0, "let go of off the level, he's not put down there");
+    ticks(60);
+    CHECK(fabsf(m->pos[0] - stood[0]) < 30 && fabsf(m->pos[2] - stood[2]) < 30 && m->health == health,
+          "but back where he was picked up, unhurt");
+    CHECK(sm64unity_put_down(from[0], from[1], from[2]) == 0 && fabsf(m->pos[0] - stood[0]) < 30, "not held, he isn't moved");
 
     printf("Stars with the Cheats menu's Hands collect stars on:\n");
     gUnityHandCheats[UNITY_HAND_STARS] = 1;

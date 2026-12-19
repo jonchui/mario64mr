@@ -40,6 +40,7 @@ MR_STRINGS = """
 #define TEXT_MR_NEAR         _("Near Mario")
 #define TEXT_MR_WHOLE        _("Whole level")
 #define TEXT_MR_HAND_STARS   _("Hands collect stars")
+#define TEXT_MR_RAILS        _("Bumper rails")
 #define TEXT_MR_ROOM_MESH    _("Room")
 #define TEXT_MR_FORGET_ROOM  _("Forget the room")
 #define TEXT_MR_DIORAMA_WALLS _("Diorama walls")
@@ -251,6 +252,10 @@ def prepare(root, rom, sixty=True, external_data=True):
                           '        case ACT_WALKING:                  cancel = act_walking(m);                  break;\n'
                           '        case 0x0000047E /* ACT_STAGE_ROLL */: cancel = stage_act_roll(m);        break;\n'
                           '        case 0x0002047F /* ACT_STAGE_TUMBLE */: cancel = stage_act_tumble(m);    break;\n')
+    # (and by a bumper rail Mario doesn't climb down over the ledge: unity_rails.inc.h)
+    moving = replace_once(moving, '    if (m->forwardVel < 10.0f) {\n        wallCols.x',
+                          '    extern int unity_rails_by(struct MarioState *m);\n'
+                          '    if (m->forwardVel < 10.0f && !unity_rails_by(m)) {\n        wallCols.x')
     (root / "src/game/mario_actions_moving.c").write_text(moving)
     # ...and an NPC Mario sitting a while, or waving at you (stage_act_sit, stage_act_wave)
     stationary = original("src/game/mario_actions_stationary.c")
@@ -444,6 +449,11 @@ def prepare(root, rom, sixty=True, external_data=True):
                    '                                         (void *) VIRTUAL_TO_PHYSICAL(shadowListInterpolated), 6);\n            }'
                    if sixty else '                geo_append_display_list((void *) VIRTUAL_TO_PHYSICAL(shadowList), 6);\n            }')
     graph = replace_once(graph, last_shadow, last_shadow + '\n            unity_shadow_tag = 0;')
+    # Bumper rails stand in the level itself, drawn under its camera before the rest (unity_rails.inc.h)
+    graph = replace_once(graph, '        geo_process_node_and_siblings(node->fnNode.node.children);\n        gCurGraphNodeCamera = NULL;\n',
+                         '        { extern Gfx *unity_rails_draw(void);\n          Gfx *rails = unity_rails_draw();\n'
+                         '          if (rails != NULL) geo_append_display_list(rails, LAYER_OPAQUE); }\n'
+                         '        geo_process_node_and_siblings(node->fnNode.node.children);\n        gCurGraphNodeCamera = NULL;\n')
     # Carried from one world into the other Mario jumps: his next frame is not drawn halfway between
     graph += ('\nvoid unity_skip_interpolation(void) {\n    if (gMarioObject) gMarioObject->header.gfx.skipInterpolationTimestamp = gGlobalTimer;\n}\n'
               '\nvoid unity_skip_object_interpolation(struct Object *o) {\n    o->header.gfx.skipInterpolationTimestamp = gGlobalTimer;\n}\n'
@@ -732,10 +742,19 @@ Gfx *geo_offset_klepto_held_object(""")
                        "    unity_note_sky(background, colorIndex);\n    return init_skybox_display_list(player, background, colorIndex);\n}")
     sky = sky.replace('extern int unity_is_mr(void);\n', 'extern int unity_is_mr(void);\nextern void unity_note_sky(int background, int color);\n', 1)
     (root / "src/game/skybox.c").write_text(sky)
-    surface = original("src/engine/surface_load.c") + '\n#include "pc/unity_room.inc.h"\n#include "pc/unity_hands.inc.h"\n#include "pc/unity_room_objects.inc.h"\n#include "pc/unity_spawn.inc.h"\n#include "pc/unity_chest.inc.h"\n#include "pc/unity_marios.inc.h"\n#include "pc/unity_stage.inc.h"\n#include "pc/unity_course.inc.h"\n#include "pc/unity_character.inc.h"\n'
+    surface = original("src/engine/surface_load.c") + '\n#include "pc/unity_room.inc.h"\n#include "pc/unity_hands.inc.h"\n#include "pc/unity_room_objects.inc.h"\n#include "pc/unity_spawn.inc.h"\n#include "pc/unity_chest.inc.h"\n#include "pc/unity_marios.inc.h"\n#include "pc/unity_stage.inc.h"\n#include "pc/unity_course.inc.h"\n#include "pc/unity_rails.inc.h"\n#include "pc/unity_character.inc.h"\n'
     surface = 'extern int unity_draw_far(void);\n' + replace_once(surface, "#ifndef NODRAWINGDISTANCE\n    if (marioDist < gCurrentObject->oDrawingDistance) {",
                                                                "#ifndef NODRAWINGDISTANCE\n    if (unity_draw_far() || marioDist < gCurrentObject->oDrawingDistance) {")
+    # Bumper rails (unity_rails.inc.h): made again for each level's ground, and what each quarter step is kept by
+    surface = replace_once(surface, '    gNumStaticSurfaces = gSurfacesAllocated;\n}',
+                           '    gNumStaticSurfaces = gSurfacesAllocated;\n    extern void unity_rails_level(void);\n    unity_rails_level();\n}')
     (root / "src/engine/surface_load.c").write_text(surface)
+    step = original("src/game/mario_step.c")
+    for walls in ('    upperWall = resolve_and_return_wall_collisions(nextPos, 60.0f, 50.0f);\n',
+                  '    lowerWall = resolve_and_return_wall_collisions(nextPos, 30.0f, 50.0f);\n'):
+        step = replace_once(step, walls, walls + '    unity_rails_keep(m, nextPos);\n')
+    step = 'struct MarioState;\nextern void unity_rails_keep(struct MarioState *m, float *next);\n' + step
+    (root / "src/game/mario_step.c").write_text(step)
     (root / "src/pc/unity_room.inc.c").unlink(missing_ok=True)
     # The PC port's options menu (R in the pause menu) holds Mario 64 MR's own options instead of its menus
     # (unity_options.inc.h); what it saved to a config file, Unity keeps
@@ -834,7 +853,7 @@ Gfx *geo_offset_klepto_held_object(""")
     (root / "src/pc/stage_mosaic.inc.h").write_text(stage_gen.mosaic_c())
     for name in ("stage_disc.inc.c", "stage_disc_geo.inc.c"):
         shutil.copy2(HERE / name, root / grounds / "areas/2" / name)
-    for name in ("unity_bridge.h", "unity_bridge.c", "unity_mr.c", "unity_room.inc.h", "unity_hands.inc.h", "unity_room_objects.inc.h", "unity_spawn.inc.h", "unity_chest.inc.h", "unity_marios.inc.h", "unity_stage.inc.h", "unity_course.inc.h", "course_level.h", "course_level.c", "unity_character.inc.h", "unity_options.h", "unity_options.inc.h"):
+    for name in ("unity_bridge.h", "unity_bridge.c", "unity_mr.c", "unity_room.inc.h", "unity_hands.inc.h", "unity_room_objects.inc.h", "unity_spawn.inc.h", "unity_chest.inc.h", "unity_marios.inc.h", "unity_stage.inc.h", "unity_course.inc.h", "unity_rails.inc.h", "course_level.h", "course_level.c", "unity_character.inc.h", "unity_options.h", "unity_options.inc.h"):
         shutil.copy2(HERE / name, root / "src/pc" / name)
     (root / "baserom.us.z64").write_bytes(rom)
     # Sequence zero is authored as data-only assembly upstream. Read its exact

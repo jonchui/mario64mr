@@ -239,6 +239,11 @@ int unity_mario_outside(void) { return carry_mode >= 2; }
 int unity_mario_carried(void) { return carry_mode != 0; }
 /* In a hand now (not let go of out in the room) */
 int unity_mario_held(void) { return carry_mode == 1 || carry_mode == 2; }
+/* Where he is in the level: out of it, or in a hand, where he was taken from */
+void unity_mario_level_pos(float p[3]) {
+    const float *at = carry_mode != 0 ? carry_from : gMarioState->pos;
+    for (int i=0;i<3;i++) p[i]=at[i];
+}
 /* The camera holds still while Mario is carried, and while the host asks (a hand reaching into the game: the world
  * holds still for it, and billboards face the camera) */
 int unity_camera_frozen(void) { return carry_mode != 0 || hold_camera; }

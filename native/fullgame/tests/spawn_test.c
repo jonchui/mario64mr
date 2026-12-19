@@ -427,6 +427,61 @@ int main(int argc, char **argv) {
               && fabsf(dropped->oPosZ - gMarioObject->oPosZ) < 400, "put down near Mario (%.0f %.0f from him)",
           dropped->oPosX - gMarioObject->oPosX, dropped->oPosZ - gMarioObject->oPosZ);
 
+    printf("...Mario out in the room:\n");
+    ticks(60);
+    float inside[3] = { gMarioState->pos[0], gMarioState->pos[1], gMarioState->pos[2] };
+    CHECK(sm64unity_carry(3, -1500, 20, -1500, 0, 0, 0) == 1, "Mario put down out there");
+    ticks(10);
+    CHECK(sm64unity_spawn_held(METAL_BOX, 0, 20000, inside[1] + 300, 0) == 1, "made past the level's edge, held");
+    dropped = unity_held_object();
+    tick(0);
+    sm64unity_object_release(0, 0, 0);
+    ticks(5);
+    CHECK((dropped->activeFlags & ACTIVE_FLAG_ACTIVE) && fabsf(dropped->oPosX - inside[0]) < 400
+              && fabsf(dropped->oPosZ - inside[2]) < 400, "put down near where he left the level (%.0f %.0f from there)",
+          dropped->oPosX - inside[0], dropped->oPosZ - inside[2]);
+    sm64unity_carry(0, inside[0], inside[1] + 20, inside[2], 0, 0, 0);
+    ticks(60);
+
+    printf("...a creature already put down:\n");
+    CHECK(sm64unity_spawn_held(METAL_BOX, 0, gMarioObject->oPosX + 900, gMarioObject->oPosY + 600, gMarioObject->oPosZ) == 1, "made, held");
+    dropped = unity_held_object();
+    tick(0);
+    sm64unity_object_release(0, 0, 0);
+    ticks(40);
+    float stood[3] = { dropped->oPosX, dropped->oPosY, dropped->oPosZ };
+    CHECK(sm64unity_object_grab(stood[0], stood[1] + 20, stood[2], 100) == 1 && unity_held_object() == dropped, "picked up again");
+    sm64unity_object_hold(20000, stood[1], 0);
+    ticks(5);
+    sm64unity_object_release(0, 0, 0);
+    ticks(5);
+    CHECK((dropped->activeFlags & ACTIVE_FLAG_ACTIVE) && fabsf(dropped->oPosX - stood[0]) < 5 && fabsf(dropped->oPosZ - stood[2]) < 5,
+          "back where it stood (%.0f %.0f from there)", dropped->oPosX - stood[0], dropped->oPosZ - stood[2]);
+
+    printf("...Mario looking out over nothing:\n");
+    int found = 0;
+    float edge[3] = { 0 };
+    for (int x = -8000; x <= 8000 && !found; x += 50)
+        for (int z = -8000; z <= 8000 && !found; z += 200) {
+            struct Surface *here, *ahead;
+            edge[0] = x; edge[2] = z; edge[1] = find_floor(x, 5000, z, &here);
+            find_floor(x + 220, 5000, z, &ahead);
+            found = here && here->type != SURFACE_DEATH_PLANE && !ahead;
+        }
+    CHECK(found, "a place at the level's edge (%.0f %.0f %.0f)", edge[0], edge[1], edge[2]);
+    float back[3] = { gMarioState->pos[0], gMarioState->pos[1], gMarioState->pos[2] };
+    CHECK(sm64unity_spawn_held(WING_BOX, 0, 20000, edge[1] + 300, 0) == 1, "made past it, held");
+    dropped = unity_held_object();
+    tick(0);
+    vec3f_copy(gMarioState->pos, edge);
+    gMarioState->faceAngle[1] = 0x4000;
+    sm64unity_object_release(0, 0, 0);
+    vec3f_copy(gMarioState->pos, back);
+    ticks(5);
+    CHECK((dropped->activeFlags & ACTIVE_FLAG_ACTIVE) && dropped->behavior == segmented_to_virtual(bhvExclamationBox)
+              && fabsf(dropped->oPosX - edge[0]) < 400 && fabsf(dropped->oPosZ - edge[2]) < 400,
+          "put down where he stands, not out there and gone");
+
     ticks(30);
     printf("%s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
     return failures != 0;

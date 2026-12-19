@@ -37,13 +37,13 @@ final class CharacterButton {
 
     /// Each frame, before the cartridge sees the hands: where it floats, and what touches or picks from it. Returns
     /// who was picked, and the looks it used (not for the window's frame)
-    func update(window: RoomPlacement, diorama: SIMD3<Float>? = nil, show: Bool, hands: [HandState], gazes: [GazePinch],
+    func update(window: RoomPlacement, diorama: Diorama.Base? = nil, show: Bool, hands: [HandState], gazes: [GazePinch],
                 eye: SIMD3<Float>, time: TimeInterval, dt: Float) -> (pick: Int?, usedGazes: Set<Int>) {
         visible = show
         spin = Float(time.truncatingRemainder(dividingBy: 2 * .pi / 0.6)) * 0.6
         let bob = Float(sin(time * 1.5 + 1)) * 0.005
         if let diorama {
-            pose = Self.pose(diorama: diorama, eye: eye, bob: bob)
+            pose = Self.pose(diorama: diorama, bob: bob)
             away = 1
         } else {
             pose = Self.pose(window: window, eye: eye, bob: bob)
@@ -114,12 +114,13 @@ final class CharacterButton {
         return facing(eye, at: corner)
     }
 
-    /// A diorama's: on the table past its base's edge on your left (as you look at its centre), turned towards you
-    static func pose(diorama center: SIMD3<Float>, eye: SIMD3<Float>, bob: Float) -> simd_float4x4 {
-        let turned = facing(eye, at: center)
+    /// A diorama's: on the table past its base's edge on your left (as you looked at its centre, putting it down),
+    /// turned towards where you were
+    static func pose(diorama base: Diorama.Base, bob: Float) -> simd_float4x4 {
+        let turned = facing(base.viewedFrom, at: base.center)
         let right = SIMD3(turned.columns.0.x, turned.columns.0.y, turned.columns.0.z)
-        let at = center - right * (Diorama.radius + 0.06) + SIMD3(0, 0.01 + bob, 0)
-        return facing(eye, at: at)
+        let at = base.center - right * (Diorama.radius + 0.06) + SIMD3(0, 0.01 + bob, 0)
+        return facing(base.viewedFrom, at: at)
     }
 
     /// At `p`, level, its front towards `eye`

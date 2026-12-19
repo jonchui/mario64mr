@@ -67,6 +67,7 @@ struct UnitySpawned {
     int kind;
     int settled;        /* a box: at its height over the floor under where it was let go of */
     float target;       /* ...that height */
+    int placed;         /* put down in the level since it was made: it has a place there to go back to */
 };
 static struct UnitySpawned unity_spawned_objects[UNITY_SPAWNED];
 
@@ -137,7 +138,7 @@ static struct Object *unity_spawn_make(int kind, const float p[3], s16 yaw) {
     o->oBehParams2ndByte = (k->params >> 16) & 0xFF;
     o->parentObj = o;
     o->activeFlags &= ~(ACTIVE_FLAG_FAR_AWAY | ACTIVE_FLAG_IN_DIFFERENT_ROOM);
-    s->obj = o; s->behavior = o->behavior; s->kind = kind; s->settled = 0; s->target = p[1];
+    s->obj = o; s->behavior = o->behavior; s->kind = kind; s->settled = 0; s->target = p[1]; s->placed = 0;
     unity_skip_object_interpolation(o);
     return o;
 }
@@ -175,6 +176,34 @@ EXPORT int sm64unity_spawn_held(int kind, int in_room, float x, float y, float z
     return 1;
 }
 
+extern void unity_mario_level_pos(float p[3]);
+#define UNITY_SPAWN_STEP 220.f /* (how far in front of Mario) */
+#define UNITY_SPAWN_DROP 600.f /* (how far under him the ground there can be) */
+
+static void unity_spawned_put_down(struct Object *o) {
+    struct UnitySpawned *s = unity_spawned_slot(o);
+    if (s) s->placed = 1;
+}
+/* Let go of over no ground: 1 if it's out of the chest with no place in the level yet, and p where it goes: a step in
+ * front of Mario, or where he stands if there's no ground to stand on there. (Mario out in the room or in a hand:
+ * where he left the level) */
+static int unity_spawned_way_back(struct Object *o, float p[3]) {
+    struct UnitySpawned *s = unity_spawned_slot(o);
+    if (!s || s->placed) return 0;
+    float mario[3];
+    unity_mario_level_pos(mario);
+    s16 yaw = gMarioState->faceAngle[1];
+    p[0] = mario[0] + sins(yaw) * UNITY_SPAWN_STEP; p[1] = mario[1] + 60.f; p[2] = mario[2] + coss(yaw) * UNITY_SPAWN_STEP;
+    struct Surface *surface;
+    float ground = find_floor(p[0], p[1], p[2], &surface);
+    if (!surface || surface->type == SURFACE_DEATH_PLANE || surface->type == SURFACE_VERTICAL_WIND
+        || ground < mario[1] - UNITY_SPAWN_DROP) {
+        p[0] = mario[0]; p[2] = mario[2];
+    }
+    s->placed = 1;
+    return 1;
+}
+
 /* Taken out with a look: put down in front of Mario, a step away (out in the room if he's out there). 1 if made */
 EXPORT int sm64unity_spawn_near_mario(int kind) {
     if (!unity_spawn_kind_available(kind) || unity_room_depth) return 0;
@@ -204,6 +233,8 @@ EXPORT int sm64unity_spawn_near_mario(int kind) {
         if (!unity_room_object_take(o, p)) { unity_spawned_remove(o); return 0; }
         o->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
         o->oHomeY = floor;
+    } else {
+        unity_spawned_put_down(o);
     }
     return 1;
 }

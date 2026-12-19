@@ -2,7 +2,7 @@ import GameController
 import simd
 
 /// A paired gamepad (DualSense, Xbox...) as the N64 controller: A = A, X / B = B, left trigger = Z, right trigger
-/// = R, left bumper = L, right stick = C buttons, menu = Start (in a diorama R3 recentres it, L1 cycles its zoom), d-pad = d-pad (README's layout).
+/// = R, left bumper = L, right stick = C buttons, menu = Start (in a diorama R3 recentres it, R1 cycles its zoom), d-pad = d-pad (README's layout).
 /// On a DualSense or DualShock 4: Cross = A, Square / Circle = B, L2 = Z, R2 or R1 = R, L1 = L; Options, Triangle,
 /// Share / Create or the touchpad's click = Start (`startPressed`).
 /// PS VR2 Sense controllers: PadReader.
@@ -42,22 +42,23 @@ enum GamePad {
         return GCKeyboard.coalesced?.keyboardInput?.button(forKeyCode: .keyC)?.isPressed ?? false
     }
 
-    /// The zoom button (L1 on a gamepad, L3 on the left Sense controller, or V on a keyboard): in a diorama it steps
+    /// The zoom button (R1 on a gamepad, L3 on the left Sense controller, or V on a keyboard): in a diorama it steps
     /// its zoom smallest, middle, largest, and round again. Not a gamepad's L3: the stick that moves Mario clicks in
-    /// as you push it, and the view would jump (a Sense controller's L1 is its grip, which holds things)
+    /// as you push it, and the view would jump; nor its L1, the game's L, which jumps in the air (the MoonJump
+    /// cheat). (A Sense controller's R1 is its grip, which holds things)
     static func zoomPressed() -> Bool {
         let gamepads = GCController.controllers().filter { !SpatialControllers.isSpatial($0) }.compactMap(\.extendedGamepad)
-        if gamepads.contains(where: { $0.leftShoulder.isPressed }) { return true }
+        if gamepads.contains(where: { $0.rightShoulder.isPressed }) { return true }
         if SpatialControllers.shared.inputs()[.left]?.stickClick == true { return true }
         return GCKeyboard.coalesced?.keyboardInput?.button(forKeyCode: .keyV)?.isPressed ?? false
     }
 
     /// Every extended gamepad (not a Sense controller: SpatialControllers reads those) and the keyboard (a Mac's,
-    /// in the simulator) together
-    static func read() -> State {
+    /// in the simulator) together. `zooming`: R1 is the diorama's zoom, not R
+    static func read(zooming: Bool) -> State {
         var state = keyboard()
         for pad in GCController.controllers().filter({ !SpatialControllers.isSpatial($0) }).compactMap(\.extendedGamepad) {
-            let one = read(pad)
+            let one = read(pad, zooming: zooming)
             state.buttons |= one.buttons
             if abs(Int(one.stickX)) + abs(Int(one.stickY)) > abs(Int(state.stickX)) + abs(Int(state.stickY)) {
                 (state.stickX, state.stickY) = (one.stickX, one.stickY)
@@ -72,13 +73,13 @@ enum GamePad {
         return [pad.buttonMenu, pad.buttonOptions, pad.buttonY, touchpad].contains { $0?.isPressed ?? false }
     }
 
-    private static func read(_ pad: GCExtendedGamepad) -> State {
+    private static func read(_ pad: GCExtendedGamepad, zooming: Bool) -> State {
         var state = State()
         func on(_ pressed: Bool, _ bit: UInt16) { if pressed { state.buttons |= bit } }
         on(pad.buttonA.isPressed, a)
         on(pad.buttonB.isPressed || pad.buttonX.isPressed, b)
         on(pad.leftTrigger.isPressed, z)
-        on(pad.rightTrigger.isPressed || pad.rightShoulder.isPressed, r)
+        on(pad.rightTrigger.isPressed || (pad.rightShoulder.isPressed && !zooming), r)
         on(pad.leftShoulder.isPressed, l)
         // (not R3: in a diorama it recentres it, and shouldn't pause the game too; nor L3, clicked by accident)
         on(startPressed(pad), start)
@@ -181,9 +182,9 @@ final class PadReader {
     private var rFrames = 0
     private var frame = 0
 
-    func read(busy: Set<Int>) -> GamePad.State {
+    func read(busy: Set<Int>, zooming: Bool) -> GamePad.State {
         frame += 1
-        var state = GamePad.read()
+        var state = GamePad.read(zooming: zooming)
         var inputs = SpatialControllers.shared.inputs()
         for side in busy { inputs[SpatialControllers.Side(rawValue: side) ?? .right] = nil }
         var sense = GamePad.State()

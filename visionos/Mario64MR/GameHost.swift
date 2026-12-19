@@ -128,7 +128,7 @@ final class GameHost {
                 joining = frame % 600 == 0
                 sm64unity_join_batches(joining ? 1 : 0)
             }
-            var pad = padReader.read(busy: self.room.current.busy)
+            var pad = padReader.read(busy: self.room.current.busy, zooming: self.room.current.on && self.room.current.dioramaForward != nil && sm64unity_menu() == 0)
             #if DEBUG
             if demo { pad = Self.demoInput(frame) }
             #endif
@@ -213,7 +213,6 @@ final class GameHost {
                 Self.turnStick(&pad, toward: forward)
                 // (and the camera stick turns and zooms the diorama, not the game camera: Diorama.update)
                 pad.buttons &= ~(GamePad.cUp | GamePad.cDown | GamePad.cLeft | GamePad.cRight)
-                pad.buttons &= ~GamePad.l  // (L1 steps its zoom: GamePad.zoomPressed)
             }
             if let geometry = room.geometry, room.on, geometry.open, stage == 1, let title {
                 // (your head, from the game camera's view space into the window's)

@@ -27,6 +27,7 @@ final class GameOptions {
         case dioramaWalls  // Diorama walls: cut away (1) or shown (0), the game's own
         case startDiorama  // Start in: the window (0) or a diorama (1)
         case diorama  // Diorama: what's near Mario (0) or the whole level (1), the game's own
+        case pad  // Controls: what each of a gamepad's buttons does (PadLayout), from this one on
     }
 
     /// What the room's renderer applies
@@ -84,6 +85,7 @@ final class GameOptions {
 
     var all: [UInt32] { Array(UnsafeBufferPointer(start: values, count: count)) }
     var graphics: Graphics { Graphics(all) }
+    var padLayout: PadLayout { PadLayout(values: Array(all.dropFirst(Index.pad.rawValue))) }
 
     /// Each tick, after the game's: Defaults pressed puts the graphics back; changes are saved. Returns whether
     /// Bring Mario back was pressed.

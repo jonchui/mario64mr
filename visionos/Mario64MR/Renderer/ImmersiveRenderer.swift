@@ -386,8 +386,10 @@ final class ImmersiveRenderer: @unchecked Sendable {
                 dioramaArea = nil
             } else {
                 screenWindow = nil
+                let padLayout = link.current.padLayout
                 diorama.update(hands: windowHands, gazes: gazes, cameraStick: GamePad.cameraStick(),
-                               recenter: GamePad.cameraStickPressed(), cycleZoom: GamePad.zoomPressed(), mario: gameFrame?.mario, dt: dt, controls: controls)
+                               recenter: padLayout.map(GamePad.centrePressed) ?? false,
+                               cycleZoom: padLayout.map(GamePad.zoomPressed) ?? false, mario: gameFrame?.mario, dt: dt, controls: controls)
                 if let gameFrame, let mario = gameFrame.mario, gameFrame.area != dioramaArea {
                     // Another level or area (out of the star select into a course, back to the castle, through a
                     // door, or into the game from its file select): it rises again, on Mario
@@ -1190,6 +1192,8 @@ final class RoomLink: @unchecked Sendable {
         var reopenWidth: Float?
         /// (from the game) the options menu's graphics
         var graphics = GameOptions.savedGraphics
+        /// (from the game) what a gamepad's buttons do as Mario's played; nil with a menu up, when none works the diorama
+        var padLayout: PadLayout?
         /// What was taken out of the treasure chest since the game last looked (it takes them), and (from the game)
         /// which kinds it can spawn now, bits by SpawnKind
         var picks: [ChestPick] = []

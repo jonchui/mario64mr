@@ -23,6 +23,9 @@ unsigned int gUnityOptions[UNITY_OPT_COUNT] = {
     [UNITY_OPT_TEXTURES] = 4, [UNITY_OPT_MASTER_VOLUME] = 127, [UNITY_OPT_MUSIC_VOLUME] = 127,
     [UNITY_OPT_SFX_VOLUME] = 127, [UNITY_OPT_ENV_VOLUME] = 127, [UNITY_OPT_HUD] = 1, [UNITY_OPT_DIORAMA] = 1,
     [UNITY_OPT_CHEATS] = 1, [UNITY_OPT_HAND_CHEATS] = UNITY_HAND_CHEATS_DEFAULT, [UNITY_OPT_DIORAMA_WALLS] = 1,
+#ifdef MR_VISIONOS
+    [UNITY_OPT_PAD] = UNITY_PAD_DEFAULTS,
+#endif
 };
 bool gUnityHandCheats[UNITY_HAND_CHEAT_COUNT];
 int unity_hand_cheat(int which) { return Cheats.EnableCheats && gUnityHandCheats[which]; }

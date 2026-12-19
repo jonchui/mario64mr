@@ -41,6 +41,9 @@ MR_STRINGS = """
 #define TEXT_MR_WHOLE        _("Whole level")
 #define TEXT_MR_HAND_STARS   _("Hands collect stars")
 #define TEXT_MR_RAILS        _("Bumper rails")
+#define TEXT_MR_CONTROLS     _("CONTROLS")
+#define TEXT_MR_PAD_BUTTONS  { _("Cross") }, { _("Circle") }, { _("Square") }, { _("Triangle") }, { _("L1") }, { _("R1") }, { _("L2") }, { _("R2") }, { _("L3") }, { _("R3") }
+#define TEXT_MR_PAD_ACTIONS  { _("Off") }, { _("Jump (A)") }, { _("Punch (B)") }, { _("Crouch (Z)") }, { _("L") }, { _("R") }, { _("Start") }, { _("Diorama zoom") }, { _("Centre Mario") }
 #define TEXT_MR_ROOM_MESH    _("Room")
 #define TEXT_MR_FORGET_ROOM  _("Forget the room")
 #define TEXT_MR_DIORAMA_WALLS _("Diorama walls")

@@ -107,6 +107,37 @@ static struct Option optsGraphics[] = {
     DEF_OPT_BUTTON( mrMenuStr[10], mr_defaults ),
 };
 
+#ifdef MR_VISIONOS
+/* What each of a gamepad's buttons does as you play. The menus keep the standard buttons whatever's set here */
+static const u8 mrPadButtonStr[][16] = { TEXT_MR_PAD_BUTTONS };
+static const u8 mrPadActionStr[][24] = { TEXT_MR_PAD_ACTIONS };
+static const u8 *mrPadActionChoices[] = {
+    mrPadActionStr[0], mrPadActionStr[1], mrPadActionStr[2], mrPadActionStr[3], mrPadActionStr[4],
+    mrPadActionStr[5], mrPadActionStr[6], mrPadActionStr[7], mrPadActionStr[8],
+};
+static const u8 mrControlsStr[][16] = { { TEXT_MR_CONTROLS } };
+
+static void mr_pad_defaults(UNUSED struct Option *self, s32 arg) {
+    static const unsigned int defaults[UNITY_PAD_BUTTON_COUNT] = { UNITY_PAD_DEFAULTS };
+    if (arg) return;
+    for (int i = 0; i < UNITY_PAD_BUTTON_COUNT; i++) gUnityOptions[UNITY_OPT_PAD + i] = defaults[i];
+}
+
+static struct Option optsControls[] = {
+    DEF_OPT_CHOICE( mrPadButtonStr[0], &gUnityOptions[UNITY_OPT_PAD + UNITY_PAD_CROSS], mrPadActionChoices ),
+    DEF_OPT_CHOICE( mrPadButtonStr[1], &gUnityOptions[UNITY_OPT_PAD + UNITY_PAD_CIRCLE], mrPadActionChoices ),
+    DEF_OPT_CHOICE( mrPadButtonStr[2], &gUnityOptions[UNITY_OPT_PAD + UNITY_PAD_SQUARE], mrPadActionChoices ),
+    DEF_OPT_CHOICE( mrPadButtonStr[3], &gUnityOptions[UNITY_OPT_PAD + UNITY_PAD_TRIANGLE], mrPadActionChoices ),
+    DEF_OPT_CHOICE( mrPadButtonStr[4], &gUnityOptions[UNITY_OPT_PAD + UNITY_PAD_L1], mrPadActionChoices ),
+    DEF_OPT_CHOICE( mrPadButtonStr[5], &gUnityOptions[UNITY_OPT_PAD + UNITY_PAD_R1], mrPadActionChoices ),
+    DEF_OPT_CHOICE( mrPadButtonStr[6], &gUnityOptions[UNITY_OPT_PAD + UNITY_PAD_L2], mrPadActionChoices ),
+    DEF_OPT_CHOICE( mrPadButtonStr[7], &gUnityOptions[UNITY_OPT_PAD + UNITY_PAD_R2], mrPadActionChoices ),
+    DEF_OPT_CHOICE( mrPadButtonStr[8], &gUnityOptions[UNITY_OPT_PAD + UNITY_PAD_L3], mrPadActionChoices ),
+    DEF_OPT_CHOICE( mrPadButtonStr[9], &gUnityOptions[UNITY_OPT_PAD + UNITY_PAD_R3], mrPadActionChoices ),
+    DEF_OPT_BUTTON( mrMenuStr[10], mr_pad_defaults ),
+};
+#endif
+
 static struct Option optsAudio[] = {
     DEF_OPT_SCROLL( optsAudioStr[0], &gUnityOptions[UNITY_OPT_MASTER_VOLUME], 0, MAX_VOLUME, 1 ),
     DEF_OPT_SCROLL( optsAudioStr[1], &gUnityOptions[UNITY_OPT_MUSIC_VOLUME], 0, MAX_VOLUME, 1 ),
@@ -148,10 +179,16 @@ static struct Option optsCheats[] = {
 static struct SubMenu menuGraphics = DEF_SUBMENU( mrMenuStr[0], optsGraphics );
 static struct SubMenu menuAudio    = DEF_SUBMENU( mrMenuStr[1], optsAudio );
 static struct SubMenu menuCheats   = DEF_SUBMENU( menuStr[6], optsCheats );
+#ifdef MR_VISIONOS
+static struct SubMenu menuControls = DEF_SUBMENU( mrControlsStr[0], optsControls );
+#endif
 
 static struct Option optsMain[] = {
     DEF_OPT_SUBMENU( mrMenuStr[0], &menuGraphics ),
     DEF_OPT_SUBMENU( mrMenuStr[1], &menuAudio ),
+#ifdef MR_VISIONOS
+    DEF_OPT_SUBMENU( mrControlsStr[0], &menuControls ),
+#endif
     DEF_OPT_CHOICE ( mrMenuStr[2], &gUnityOptions[UNITY_OPT_HUD], mrToggleChoices ),
     DEF_OPT_SUBMENU( menuStr[6], &menuCheats ),
     DEF_OPT_BUTTON ( mrMenuStr[3], mr_bring_back ),

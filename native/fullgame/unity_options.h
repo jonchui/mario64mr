@@ -4,6 +4,17 @@
 /* The options menu's values (unity_options.inc.h), shared with Unity (sm64unity_options, FullGame's GameOptions:
  * the same order). The graphics ones are choices Unity applies; the counters go up each time their button is
  * pressed. */
+/* (Vision Pro) A gamepad's buttons, and what each can do (the app's PadLayout.swift: the same orders) */
+enum UnityPadButton {
+    UNITY_PAD_CROSS, UNITY_PAD_CIRCLE, UNITY_PAD_SQUARE, UNITY_PAD_TRIANGLE, UNITY_PAD_L1, UNITY_PAD_R1, UNITY_PAD_L2,
+    UNITY_PAD_R2, UNITY_PAD_L3, UNITY_PAD_R3, UNITY_PAD_BUTTON_COUNT
+};
+enum UnityPadAction {
+    UNITY_PAD_DO_NOTHING, UNITY_PAD_DO_A, UNITY_PAD_DO_B, UNITY_PAD_DO_Z, UNITY_PAD_DO_L, UNITY_PAD_DO_R,
+    UNITY_PAD_DO_START, UNITY_PAD_DO_ZOOM, UNITY_PAD_DO_CENTRE
+};
+#define UNITY_PAD_DEFAULTS UNITY_PAD_DO_A, UNITY_PAD_DO_B, UNITY_PAD_DO_B, UNITY_PAD_DO_START, UNITY_PAD_DO_L, \
+    UNITY_PAD_DO_ZOOM, UNITY_PAD_DO_Z, UNITY_PAD_DO_R, UNITY_PAD_DO_NOTHING, UNITY_PAD_DO_CENTRE
 enum UnityOption {
     UNITY_OPT_REFRESH,       /* 72, 80, 90, 120 Hz */
     UNITY_OPT_RESOLUTION,    /* 70% to 150%, by 10 */
@@ -36,6 +47,8 @@ enum UnityOption {
     UNITY_OPT_START_DIORAMA, /* (Vision Pro) the room opens on: 0 the window, 1 a diorama (on the table in front of you) */
 #ifdef MR_VISIONOS
     UNITY_OPT_DIORAMA,
+    UNITY_OPT_PAD, /* what each of a gamepad's buttons does: UNITY_PAD_BUTTON_COUNT of them, an enum UnityPadAction each */
+    UNITY_OPT_PAD_LAST = UNITY_OPT_PAD + UNITY_PAD_BUTTON_COUNT - 1,
 #endif
     UNITY_OPT_COUNT
 };

@@ -128,7 +128,12 @@ final class GameHost {
                 joining = frame % 600 == 0
                 sm64unity_join_batches(joining ? 1 : 0)
             }
-            var pad = padReader.read(busy: self.room.current.busy, zooming: self.room.current.on && self.room.current.dioramaForward != nil && sm64unity_menu() == 0)
+            // (the buttons as they're set, while he's being played; the menus' are always the standard ones)
+            let playing = sm64unity_stage() == 3 && sm64unity_menu() == 0
+            let padLayout = playing ? options.padLayout : nil
+            if padLayout != self.room.current.padLayout { self.room.update { $0.padLayout = padLayout } }
+            let inDiorama = playing && self.room.current.on && self.room.current.dioramaForward != nil
+            var pad = padReader.read(busy: self.room.current.busy, layout: padLayout ?? .standard, inDiorama: inDiorama)
             #if DEBUG
             if demo { pad = Self.demoInput(frame) }
             #endif

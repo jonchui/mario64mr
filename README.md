@@ -285,6 +285,7 @@ Move with the stick, change with the stick left / right, A to pick, B to go back
 | Graphics › Hands | Your hands over the window and in the level: Mario's white gloves, or your own (passthrough). Out in your room they're always your own |
 | Graphics › Character | Who Mario's played as: Mario, or anyone else who walks (Play as anyone, under Apple Vision Pro) |
 | Graphics › Diorama | What a diorama shows: the whole level (every room of the castle, and things far from Mario: coins, enemies), or only what's near Mario, as the game draws it (lighter) |
+| Controls | (Vision Pro) What each of a gamepad's buttons does as you play: jump, punch, crouch, L, R, Start, a diorama's zoom, bringing Mario to its centre, or nothing. The menus always have the standard buttons, and Options, Share and the touchpad are always Start. Defaults puts them back |
 | Cheats › Bumper rails | Off by default. On, a red and white rail runs along every edge with a deadly drop past it (a pit, lava, deadly quicksand): Mario can't walk, slide or be knocked over it, but he can still jump over it |
 | Cheats › Hands collect stars | Off by default: stars and keys are Mario's to reach. On, your hand collects them as it does coins |
 | Graphics › Diorama walls | Cut away (default): in a diorama, the walls and ceilings on your side of a room are left out so you see in, and so is any wall between you and Mario. Shown: every wall drawn |
@@ -426,7 +427,7 @@ its zoom: smallest, middle, largest, and round again. Pinch Mario himself to pic
 put him down anywhere in the level (with no ground under him there, he goes back to where you picked him up).
 Press the Digital Crown to end it: the window comes back in front of you (press it again for the flat window).
 With a DualSense: Cross = A, Square / Circle = B, L2 = Z, R2 = R, R1 = R (in a diorama, its zoom), L1 = L, right stick = C
-buttons; Options, Triangle, Share or the touchpad (clicked) = Start. A DualShock 4 is the same. `Documents/sm64/controllers.log` says what the game gets of them.
+buttons; Options, Triangle, Share or the touchpad (clicked) = Start; set them in the options menu's Controls. A DualShock 4 is the same. `Documents/sm64/controllers.log` says what the game gets of them.
 
 **Mario 128 in your room.** While you're playing a course, the flat window's **Mario 128** button (beside Texture
 packs) opens the room for the disc stage played on a real table:

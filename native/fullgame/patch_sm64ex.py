@@ -752,6 +752,11 @@ Gfx *geo_offset_klepto_held_object(""")
     surface = replace_once(surface, '    gNumStaticSurfaces = gSurfacesAllocated;\n}',
                            '    gNumStaticSurfaces = gSurfacesAllocated;\n    extern void unity_rails_level(void);\n    unity_rails_level();\n}')
     (root / "src/engine/surface_load.c").write_text(surface)
+    # Held by a hand, Mario can be where the level has no floor, which he never is otherwise: the paintings look at its type
+    paintings = original("src/game/paintings.c")
+    paintings = replace_once(paintings, "        gPaintingMarioFloorType = surface->type;\n",
+                             "        gPaintingMarioFloorType = surface != NULL ? surface->type : SURFACE_DEFAULT;\n")
+    (root / "src/game/paintings.c").write_text(paintings)
     step = original("src/game/mario_step.c")
     for walls in ('    upperWall = resolve_and_return_wall_collisions(nextPos, 60.0f, 50.0f);\n',
                   '    lowerWall = resolve_and_return_wall_collisions(nextPos, 30.0f, 50.0f);\n'):

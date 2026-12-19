@@ -44,20 +44,26 @@ struct ChestPick: Sendable {
     var at: SIMD3<Float>
 }
 
+/// A tile over the open chest: something to spawn, or, the side course being built on, a tool
+enum ChestTile: Hashable, Sendable {
+    case spawn(SpawnKind)
+    case build(BuildTool)
+}
+
 /// One hand's fingertip on the chest's tiles, telling a touch from the start of a pinch (which brings the finger to the
 /// tile too): a touch is a tap (the finger gone again) or a rest on it, with no pinch
 struct TileTouch {
     /// On a tile this long is a rest; less than a tap's, the finger was only passing through
     static let rest: TimeInterval = 0.4, shortestTap: TimeInterval = 0.06
 
-    private var tile: SpawnKind?
+    private var tile: ChestTile?
     private var since: TimeInterval = 0
     /// This touch has done its work (or was a pinch's): nothing more until the finger leaves the tiles
     private var spent = false
 
     /// Each frame: the tile the finger is on, and whether it may touch now (the tiles still, no pinch). Returns the
     /// tile it touched, once a touch
-    mutating func update(tile now: SpawnKind?, ready: Bool, time: TimeInterval) -> SpawnKind? {
+    mutating func update(tile now: ChestTile?, ready: Bool, time: TimeInterval) -> ChestTile? {
         guard ready else {
             tile = nil
             spent = now != nil
@@ -90,6 +96,8 @@ struct TileTouch {
 /// another Mario. A pinch on a tile takes one out held in that hand (MarioCarrier carries it on, into the room or
 /// through the window into the level); a fingertip touching one, or a look at it and a pinch, puts it in the level near
 /// Mario. While it's open every pinch is the chest's: none moves the window, the diorama or Mario.
+/// The side course a diorama, it holds tools to build it with instead (docs/build-mode.md), open for as long as it's
+/// built on; and then only pinches on its tiles are its own.
 final class TreasureChest {
     /// The game's chest, in its units: its base's width, height (to the lid's hinge, along the back of its top) and
     /// depth, and how high the lid rises over it
@@ -106,10 +114,17 @@ final class TreasureChest {
 
     /// The tiles: rows above the chest, enemies and Mario nearer it, the boxes above them. Each row starts at the
     /// chest's left end (the window's side) and runs away from the window, so none is near its edge
-    static let rows: [[SpawnKind]] = [
-        [.goomba, .bobomb, .koopa, .chuckya, .bully, .mario],
-        [.wingCapBox, .metalCapBox, .vanishCapBox, .coinBox, .oneUpBox, .shell],
+    static let spawnRows: [[ChestTile]] = [
+        [.goomba, .bobomb, .koopa, .chuckya, .bully, .mario].map { .spawn($0) },
+        [.wingCapBox, .metalCapBox, .vanishCapBox, .coinBox, .oneUpBox, .shell].map { .spawn($0) },
     ]
+    static let buildRows: [[ChestTile]] = [
+        [.earth, .plank, .coin, .goomba].map { .build($0) },
+        [.eraser, .undo].map { .build($0) },
+    ]
+    private var rows: [[ChestTile]] { holdsTools ? Self.buildRows : Self.spawnRows }
+    /// The tiles it has now
+    var tiles: [ChestTile] { rows.flatMap { $0 } }
     static let tileSize: Float = 0.042, tileGap: Float = 0.024
 
     private(set) var isOpen = false
@@ -120,8 +135,10 @@ final class TreasureChest {
     private(set) var visible = false
     /// Which kinds the level can spawn now (bits by SpawnKind), from the game thread
     var spawnable: UInt32 = 0
+    /// Does it hold the tools to build the side course with? And is that being built on, for them to work?
+    var holdsTools = false, building = false
     /// The tile a hand's pinch or a look is on, lit up
-    private(set) var hovered: SpawnKind?
+    private(set) var hovered: ChestTile?
 
     private var touching = [false, false]
     private var wasPinching = [false, false]
@@ -138,7 +155,8 @@ final class TreasureChest {
     /// Each frame, before the cartridge sees the hands: where it floats, and what touches or picks from it. Returns
     /// what was taken out, and the looks it used (not for the window's frame)
     func update(window: RoomPlacement, diorama: SIMD3<Float>? = nil, show: Bool, hands: [HandState], gazes: [GazePinch],
-                eye: SIMD3<Float>, time: TimeInterval, dt: Float) -> (picks: [ChestPick], usedGazes: Set<Int>) {
+                eye: SIMD3<Float>, time: TimeInterval, dt: Float)
+        -> (picks: [ChestPick], tools: [BuildPick], usedGazes: Set<Int>) {
         visible = show
         bob = Float(sin(time * 1.7)) * 0.006
         pose = diorama.map { Self.pose(diorama: $0, eye: eye, bob: bob) } ?? Self.pose(window: window, eye: eye, bob: bob)
@@ -153,9 +171,15 @@ final class TreasureChest {
             tileTouches = [TileTouch(), TileTouch()]
             wasPinching = hands.indices.map { hands[$0].tracked && hands[$0].pinching }
             if wasPinching.count < 2 { wasPinching += [false, false] }
-            return ([], [])
+            return ([], [], [])
         }
-        var picks: [ChestPick] = [], used = Set<Int>()
+        var picks: [ChestPick] = [], tools: [BuildPick] = [], used = Set<Int>()
+        func pick(_ tile: ChestTile, hand: Int?, at: SIMD3<Float> = .zero) {
+            switch tile {
+            case .spawn(let kind): picks.append(ChestPick(kind: kind, hand: hand, at: at))
+            case .build(let tool): tools.append(BuildPick(tool: tool, hand: hand, at: at))
+            }
+        }
         let chestFromRoom = pose.inverse
 
         // Pinched on a tile (open): taken out, held by that hand. Pinched anywhere else, nothing
@@ -164,15 +188,16 @@ final class TreasureChest {
             let began = hand.tracked && hand.pinching && !wasPinching[i]
             wasPinching[i] = hand.tracked && hand.pinching
             if !wasPinching[i] { claimed[i] = false; captured[i] = false }
-            if began, isOpen { captured[i] = true }
+            if began, isOpen, !holdsTools { captured[i] = true }
             guard isOpen, openness > 0.6, hand.tracked else { continue }
-            if let (kind, distance) = nearestTile(to: hand.pinch), distance < Self.pinchReach {
+            if let (tile, distance) = nearestTile(to: hand.pinch), distance < Self.pinchReach {
                 nearTile[i] = true
-                guard available(kind) else { continue }
-                hovered = kind
+                if began { captured[i] = true }
+                guard available(tile) else { continue }
+                hovered = tile
                 if began {
                     claimed[i] = true
-                    picks.append(ChestPick(kind: kind, hand: i, at: hand.pinch))
+                    pick(tile, hand: i, at: hand.pinch)
                 }
             }
         }
@@ -183,7 +208,7 @@ final class TreasureChest {
             let tile = hand.tracked ? touchedTile(hand.reach) : nil
             if let tile, settled, available(tile) { hovered = tile }
             let touched = tileTouches[i].update(tile: tile, ready: settled && !wasPinching[i], time: time)
-            if let touched, available(touched) { picks.append(ChestPick(kind: touched, hand: nil, at: .zero)) }
+            if let touched, available(touched) { pick(touched, hand: nil) }
         }
 
         // A fingertip touching the chest: opens it, or closes it (only the index finger's, not pinching: the others
@@ -200,13 +225,14 @@ final class TreasureChest {
         }
 
         // A look and a pinch: on the chest, opens or closes it; on a tile, puts one in the level near Mario. Open, it
-        // uses them all, so a look past it moves nothing
+        // uses them all, so a look past it moves nothing (but with tools, when the diorama's still moved)
         for gaze in gazes where gaze.began {
-            if isOpen { used.insert(gaze.id) }
+            if isOpen, !holdsTools { used.insert(gaze.id) }
             // (a hand at the tiles pinches them itself: not a second one for the look)
-            if let i = gaze.hand(in: hands), i < 2, nearTile[i] || claimed[i] { continue }
-            if isOpen, openness > 0.6, let kind = gazedTile(gaze) {
-                if available(kind) { picks.append(ChestPick(kind: kind, hand: nil, at: .zero)) }
+            if let i = gaze.hand(in: hands), i < 2, isOpen, nearTile[i] || claimed[i] { used.insert(gaze.id); continue }
+            if isOpen, openness > 0.6, let tile = gazedTile(gaze) {
+                used.insert(gaze.id)
+                if available(tile) { pick(tile, hand: nil) }
                 continue
             }
             if gazedChest(gaze) {
@@ -214,7 +240,7 @@ final class TreasureChest {
                 if time - lastToggle > 0.3 { isOpen.toggle(); lastToggle = time }
             }
         }
-        return (picks, used)
+        return (picks, tools, used)
     }
 
     /// `hands` as everything but the chest may use them: no pinch that began while it was open, but one that took
@@ -225,7 +251,12 @@ final class TreasureChest {
         return shared
     }
 
-    func available(_ kind: SpawnKind) -> Bool { spawnable & (1 << UInt32(kind.rawValue)) != 0 }
+    func available(_ tile: ChestTile) -> Bool {
+        switch tile {
+        case .spawn(let kind): return spawnable & (1 << UInt32(kind.rawValue)) != 0
+        case .build: return building
+        }
+    }
 
     /// Closed at once (the room closing, a diorama)
     func close() { isOpen = false }
@@ -264,9 +295,9 @@ final class TreasureChest {
     }
 
     /// Each tile's middle (room), facing the same way as the chest
-    func tileCenter(_ kind: SpawnKind) -> SIMD3<Float>? {
-        for (r, row) in Self.rows.enumerated() {
-            guard let c = row.firstIndex(of: kind) else { continue }
+    func tileCenter(_ tile: ChestTile) -> SIMD3<Float>? {
+        for (r, row) in rows.enumerated() {
+            guard let c = row.firstIndex(of: tile) else { continue }
             let step = Self.tileSize + Self.tileGap
             let x = -Self.size.x / 2 + Self.tileSize / 2 + Float(c) * step
             // (rising out of the chest as it opens)
@@ -278,34 +309,34 @@ final class TreasureChest {
     }
 
     /// A tile's quad in the room (unit quad scaled to the tile)
-    func tileModel(_ kind: SpawnKind, grow: Float = 1) -> simd_float4x4? {
-        guard let c = tileCenter(kind) else { return nil }
+    func tileModel(_ tile: ChestTile, grow: Float = 1) -> simd_float4x4? {
+        guard let c = tileCenter(tile) else { return nil }
         let s = Self.tileSize * Self.ease(openness) * grow
         var m = pose
         m.columns.3 = SIMD4(c, 1)
         return m * simd_float4x4(diagonal: SIMD4(s, s, s, 1))
     }
 
-    private func nearestTile(to p: SIMD3<Float>) -> (SpawnKind, Float)? {
-        SpawnKind.allCases.compactMap { kind in tileCenter(kind).map { (kind, simd_distance($0, p)) } }
+    private func nearestTile(to p: SIMD3<Float>) -> (ChestTile, Float)? {
+        tiles.compactMap { tile in tileCenter(tile).map { (tile, simd_distance($0, p)) } }
             .min { $0.1 < $1.1 }
     }
 
     /// The tile a fingertip is on: within its square and a couple of centimetres of it
-    private func touchedTile(_ tip: SIMD3<Float>) -> SpawnKind? {
+    private func touchedTile(_ tip: SIMD3<Float>) -> ChestTile? {
         let roomToPose = pose.inverse, tipInPose = roomToPose.transform(tip)
         let reach = Self.tileSize / 2 + 0.006
-        return SpawnKind.allCases.first { kind in
-            guard let center = tileCenter(kind) else { return false }
+        return tiles.first { tile in
+            guard let center = tileCenter(tile) else { return false }
             let offset = simd_abs(tipInPose - roomToPose.transform(center))
             return offset.x <= reach && offset.y <= reach && offset.z <= 0.02
         }
     }
 
-    private func gazedTile(_ gaze: GazePinch) -> SpawnKind? {
-        for kind in SpawnKind.allCases {
-            guard let model = tileModel(kind), let hit = gaze.hit(model.inverse) else { continue }
-            if abs(hit.x) <= 0.78, abs(hit.y) <= 0.78 { return kind }  // (out to halfway to the next tile)
+    private func gazedTile(_ gaze: GazePinch) -> ChestTile? {
+        for tile in tiles {
+            guard let model = tileModel(tile), let hit = gaze.hit(model.inverse) else { continue }
+            if abs(hit.x) <= 0.78, abs(hit.y) <= 0.78 { return tile }  // (out to halfway to the next tile)
         }
         return nil
     }

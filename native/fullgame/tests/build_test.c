@@ -32,7 +32,7 @@ int sm64unity_carry_mode(void);
 int sm64unity_carry(int, float, float, float, float, float, float);
 int sm64unity_build_can(void);
 int sm64unity_build(int);
-const char *sm64unity_build_cells(float *, int *, int *);
+const char *sm64unity_build_cells(float *, int *, int *, int *);
 int sm64unity_build_press(int, int, int);
 void sm64unity_build_take(int);
 void sm64unity_build_drag(int, int, int);

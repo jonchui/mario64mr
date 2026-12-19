@@ -116,7 +116,29 @@ struct DioramaTest {
         step(diorama, right: pinch(at: bossAt() + SIMD3(0.04, 0, 0)), mario: start, creatures: [boss])
         check(diorama.creatureHand == nil, "a pinch 4 cm off it isn't at it")
 
+        print("Building:")
+        diorama = risen(mario: start)
+        let size = simd_length(diorama.roomFromWorld().columns.0)
+        diorama.building = true
+        for _ in 0..<180 { step(diorama, mario: start) }
+        check(simd_length(diorama.roomFromWorld().columns.0) > size * 3.9, "it grows to the middle size")
+        let built = inRoom(diorama, start), placed = diorama.roomFromWorld()
+        step(diorama, right: pinch(at: built), mario: start, creatures: [SIMD4(start, 50)])
+        check(diorama.marioHand == nil && diorama.creatureHand == nil, "nobody's picked up")
+        step(diorama, gazes: [look(5, at: built, began: true)], mario: start)
+        diorama.buildHand = 1
+        for i in 0..<30 {
+            let at = built + SIMD3(Float(i) * 0.003, 0, 0)
+            step(diorama, right: pinch(at: at), gazes: [look(5, at: at, began: false)], mario: start)
+        }
+        check(diorama.holding.isEmpty && unmoved(placed, diorama.roomFromWorld()), "the building hand doesn't move it, the pinch looking at it or not")
+        diorama.buildHand = nil
+        step(diorama, mario: start)
+        step(diorama, right: pinch(at: lap), gazes: [look(6, at: lap, began: true)], mario: start)
+        check(diorama.holding == [1], "any other still does")
+
         print("The zoom button:")
+        diorama = risen(mario: start)
         let small = simd_length(diorama.roomFromWorld().columns.0)
         diorama = risen(mario: start)
         step(diorama, mario: start, zoom: true)

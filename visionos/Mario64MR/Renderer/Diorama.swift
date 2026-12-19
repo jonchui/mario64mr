@@ -36,6 +36,7 @@ final class Diorama {
     private var pivot: SIMD2<Float>   // the level's point (x, z) it turns about: its middle, or where R3 recentred it
     private var appear: Float = 0     // 0 to 1: rising out of the circle
     private var recentering: Float = 0  // seconds left gliding Mario back to the base's centre
+    private static let recenterTime: Float = 0.6
     private var wasRecentering = false
     private var zoomTarget: Float?    // the scale it's gliding to, after R1
     private var wasCyclingZoom = false
@@ -49,6 +50,11 @@ final class Diorama {
     private(set) var marioHand: Int?
     /// The hand whose pinch carries a creature
     private(set) var creatureHand: Int?
+    /// The side course is being built on (LevelBuilder): Mario and the creatures stay put. And the hand building it
+    var building = false {
+        didSet { if building && !oldValue { zoomIn() } }
+    }
+    var buildHand: Int?
     /// How near a pinch has to be to a creature, metres (besides its own size)
     private static let creatureReach: Float = 0.015
     /// How near a pinch has to be to him, metres (more as he's drawn bigger), and half his height, game units
@@ -123,6 +129,12 @@ final class Diorama {
         return max(y0, y1) >= bottom && min(y0, y1) <= top
     }
 
+    /// Big enough for a hand to build in, if it isn't: the middle size at least, Mario at the base's centre
+    private func zoomIn() {
+        zoomTarget = max(zoomTarget ?? scale, Self.zoomSteps[1])
+        recentering = Self.recenterTime
+    }
+
     /// The hands holding the base
     var holding: Set<Int> { Set(grips.keys) }
 
@@ -135,7 +147,7 @@ final class Diorama {
         }
         // R3: the level glides so Mario stands on the base's centre again (turned and sized as it is), and turns
         // about there from then on
-        if recenter && !wasRecentering { recentering = 0.6 }
+        if recenter && !wasRecentering { recentering = Self.recenterTime }
         wasRecentering = recenter
         if recentering > 0, let mario, marioHand == nil {
             recentering -= dt
@@ -212,7 +224,7 @@ final class Diorama {
     }
 
     /// Does hand `i` carry something in the level, rather than the level?
-    func carries(_ i: Int) -> Bool { i == marioHand || i == creatureHand }
+    func carries(_ i: Int) -> Bool { i == marioHand || i == creatureHand || i == buildHand }
 
     /// A pinch that begins at Mario or a creature (the game world's middle of it and its size) picks up the nearest
     /// of them, until it ends. (The system may have said first that it was one looking at the level: the level is let
@@ -221,6 +233,8 @@ final class Diorama {
         func ended(_ i: Int) -> Bool { !(hands[i].tracked && hands[i].pinching) }
         if let i = marioHand, ended(i) { marioHand = nil }
         if let i = creatureHand, ended(i) { creatureHand = nil }
+        if let i = buildHand, grips[i] != nil { grips[i] = nil; twoFrom = nil }
+        guard !building else { return }
         let roomFromWorld = roomFromWorld()
         /// How far a pinch is from something's edge, metres
         func distance(_ pinch: SIMD3<Float>, to middle: SIMD3<Float>, size: Float) -> Float {

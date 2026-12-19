@@ -22,10 +22,12 @@
 		42460A2B357519EDF80BE817 /* GamePad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 106C8D9566DE1035288922AF /* GamePad.swift */; };
 		C00000000000000000010901 /* ControllerLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000010900 /* ControllerLog.swift */; };
 		C00000000000000000020901 /* PadLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000020900 /* PadLayout.swift */; };
+		C00000000000000000030901 /* LevelBuild.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000030900 /* LevelBuild.swift */; };
 		42AE68490F935D0275857A81 /* Diorama.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A92C8EA421D615DA6690C3 /* Diorama.swift */; };
 		43E1013DAAA260DEE0D418C6 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9DD4CFD5E67B1A2DED671C72 /* MetalKit.framework */; };
 		49758A8AF61B65E3303DC9BA /* AudioOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68CB7AAC7557608A6803DF2B /* AudioOutput.swift */; };
 		C4A12B7E9D3F5E6A1B2C3D01 /* CharacterButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A12B7E9D3F5E6A1B2C3D02 /* CharacterButton.swift */; };
+		C00000000000000000040901 /* LevelBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000040900 /* LevelBuilder.swift */; };
 		552073DBB32DEC6105D49E01 /* TreasureChest.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBEDD99EFDFFEDB7B01AE4F8 /* TreasureChest.swift */; };
 		5624D0B90790FD7FD31EDD56 /* SM64Game.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BE83807C8E67A0F0C77270C6 /* SM64Game.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		5BDC3704A5F3BCDC09B0CFFB /* RightGlove.glove in Resources */ = {isa = PBXBuildFile; fileRef = 6357D74BBDD470B8AC820B4F /* RightGlove.glove */; };
@@ -79,6 +81,7 @@
 		106C8D9566DE1035288922AF /* GamePad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamePad.swift; sourceTree = "<group>"; };
 		C00000000000000000010900 /* ControllerLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerLog.swift; sourceTree = "<group>"; };
 		C00000000000000000020900 /* PadLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadLayout.swift; sourceTree = "<group>"; };
+		C00000000000000000030900 /* LevelBuild.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelBuild.swift; sourceTree = "<group>"; };
 		194C5C257E8D09FFA5448CA8 /* RoomProps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomProps.swift; sourceTree = "<group>"; };
 		1A20CEB478FFE6DAFEB0B3C8 /* ZipArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipArchive.swift; sourceTree = "<group>"; };
 		294CA9B017B6EA2F7E38A37C /* GameFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameFrame.swift; sourceTree = "<group>"; };
@@ -121,6 +124,7 @@
 		FA91C4F5557E9231F3E72B88 /* RoomMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomMesh.swift; sourceTree = "<group>"; };
 		FB1BEFCF61DEC99C3DA05E63 /* Mario64MR-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Mario64MR-Bridging-Header.h"; sourceTree = "<group>"; };
 		C4A12B7E9D3F5E6A1B2C3D02 /* CharacterButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterButton.swift; sourceTree = "<group>"; };
+		C00000000000000000040900 /* LevelBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelBuilder.swift; sourceTree = "<group>"; };
 		FBEDD99EFDFFEDB7B01AE4F8 /* TreasureChest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TreasureChest.swift; sourceTree = "<group>"; };
 		"TEMP_C57DC855-4C98-455B-AA23-7B31F8849D34" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -226,6 +230,7 @@
 				106C8D9566DE1035288922AF /* GamePad.swift */,
 				C00000000000000000010900 /* ControllerLog.swift */,
 				C00000000000000000020900 /* PadLayout.swift */,
+				C00000000000000000030900 /* LevelBuild.swift */,
 				463CC69BAD9D784A8981F455 /* Info.plist */,
 				B76ACB4BACE212A1D0E7938D /* Mario64MRApp.swift */,
 				ADA9A7BA4F339B75DE635C04 /* MarioCarrier.swift */,
@@ -267,6 +272,7 @@
 				7F7340C8F92D6C1C7DB67773 /* RoomPlacement.swift */,
 				194C5C257E8D09FFA5448CA8 /* RoomProps.swift */,
 				C4A12B7E9D3F5E6A1B2C3D02 /* CharacterButton.swift */,
+				C00000000000000000040900 /* LevelBuilder.swift */,
 				FBEDD99EFDFFEDB7B01AE4F8 /* TreasureChest.swift */,
 			);
 			path = Renderer;
@@ -368,6 +374,7 @@
 				42460A2B357519EDF80BE817 /* GamePad.swift in Sources */,
 				C00000000000000000010901 /* ControllerLog.swift in Sources */,
 				C00000000000000000020901 /* PadLayout.swift in Sources */,
+				C00000000000000000030901 /* LevelBuild.swift in Sources */,
 				F645B840CD83BE01F20CDBF5 /* GameRenderer.swift in Sources */,
 				FD9C9C52B1BB6920FEF587FD /* GameView.swift in Sources */,
 				1356D20DF1DE42B3C4F1F12C /* Gloves.swift in Sources */,
@@ -385,6 +392,7 @@
 				29C2520D71F9D7F771978A55 /* TexturePacks.swift in Sources */,
 				F11133D0BB78769A0F93253D /* TitleScreen.swift in Sources */,
 				C4A12B7E9D3F5E6A1B2C3D01 /* CharacterButton.swift in Sources */,
+				C00000000000000000040901 /* LevelBuilder.swift in Sources */,
 				552073DBB32DEC6105D49E01 /* TreasureChest.swift in Sources */,
 				255784D2C1188D2EC24CD51F /* ZipArchive.swift in Sources */,
 			);

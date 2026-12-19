@@ -1,5 +1,8 @@
 # Side-course levels
 
+On Vision Pro you can build one by hand: in a diorama, open the treasure chest. It's saved as `my-level-1.txt` (2, 3…) in
+the folder below, and a file you wrote yourself is never changed. How it works: [docs/build-mode.md](../../../docs/build-mode.md).
+
 A level is a text file. Put it in the game's `sm64/courses` folder and go in the pipe nearer the castle.
 
 ```

@@ -1,15 +1,16 @@
 // Tests of the treasure chest's hands (Renderer/TreasureChest.swift) on a Mac, no headset: open, every pinch is the
 // chest's; a touch on a tile puts it near Mario, a pinch on one takes it in the hand.
-//   swiftc -o /tmp/chest_test -parse-as-library visionos/tools/chest_test.swift visionos/Mario64MR/Renderer/TreasureChest.swift && /tmp/chest_test
+//   swiftc -o /tmp/chest_test -parse-as-library visionos/tools/chest_test.swift visionos/Mario64MR/Renderer/TreasureChest.swift visionos/Mario64MR/Renderer/LevelBuilder.swift && /tmp/chest_test
 import Foundation
 import simd
 
 // What TreasureChest needs of Hands.swift, RoomPlacement.swift and Diorama.swift (which need visionOS)
 struct HandState {
     static let jointNames = [Int](0..<26)
-    var tracked = false, pinching = false
+    var tracked = false, pinching = false, palmUp = false
     var pinch = SIMD3<Float>.zero, reach = SIMD3<Float>.zero
     var joints: [SIMD3<Float>] = []
+    var steady: SIMD3<Float> { pinch }
 }
 struct GazePinch {
     let id: Int
@@ -41,11 +42,13 @@ extension simd_float4x4 {
 final class Scene {
     let chest = TreasureChest(), eye = SIMD3<Float>(0, 1.5, 0.8)
     var time: TimeInterval = 100
-    var picks: [ChestPick] = [], usedGazes = Set<Int>()
+    var picks: [ChestPick] = [], tools: [BuildPick] = [], usedGazes = Set<Int>()
     var shared: [HandState] = []
 
-    init() {
+    init(tools: Bool = false) {
         chest.spawnable = .max
+        chest.holdsTools = tools
+        chest.building = tools
         run(hand: HandState(), seconds: 0.1)
         run(hand: HandState(), seconds: 0, gaze: look(at: chest.pose.transform(SIMD3(0, 0.05, 0)), id: 1))
         run(hand: HandState(), seconds: 2)
@@ -64,6 +67,7 @@ final class Scene {
                                       hands: [HandState(), hand], gazes: frame == 0 ? gaze.map { [$0] } ?? [] : [],
                                       eye: eye, time: time, dt: 1 / 90)
             picks += result.picks
+            tools += result.tools
             usedGazes.formUnion(result.usedGazes)
             shared = chest.sharedHands([HandState(), hand])
         }
@@ -97,7 +101,7 @@ struct ChestTest {
         check(scene.shared[1].pinching, "closed: pinches are everyone's again")
 
         scene = Scene()
-        var tile = scene.chest.tileCenter(.goomba)!
+        var tile = scene.chest.tileCenter(.spawn(.goomba))!
         scene.run(hand: scene.hand(at: tile), seconds: 0.15)
         scene.run(hand: scene.hand(at: tile, pinching: true), seconds: 1, gaze: scene.look(at: tile, id: 3))
         check(scene.picks.count == 1 && scene.picks.first?.hand == 1 && scene.picks.first?.kind == .goomba,
@@ -108,17 +112,34 @@ struct ChestTest {
         check(scene.picks.count == 1, "...put down elsewhere, no more")
 
         scene = Scene()
-        tile = scene.chest.tileCenter(.coinBox)!
+        tile = scene.chest.tileCenter(.spawn(.coinBox))!
         scene.run(hand: scene.hand(at: tile), seconds: 2)
         scene.run(hand: scene.hand(at: away), seconds: 0.5)
         check(scene.picks.count == 1 && scene.picks.first?.hand == nil && scene.picks.first?.kind == .coinBox,
               "a finger resting on a tile puts one near Mario, once")
 
         scene = Scene()
-        tile = scene.chest.tileCenter(.coinBox)!
+        tile = scene.chest.tileCenter(.spawn(.coinBox))!
         scene.run(hand: scene.hand(at: tile), seconds: 0.15)
         scene.run(hand: scene.hand(at: away), seconds: 0.5)
         check(scene.picks.count == 1 && scene.picks.first?.hand == nil, "a tap on a tile does too")
+
+        scene = Scene(tools: true)
+        check(scene.chest.tileCenter(.spawn(.goomba)) == nil, "building: it holds tools, and nothing else")
+        tile = scene.chest.tileCenter(.build(.plank))!
+        scene.run(hand: scene.hand(at: tile, pinching: true), seconds: 0.5, gaze: scene.look(at: tile, id: 4))
+        check(scene.tools.count == 1 && scene.tools.first?.tool == .plank && scene.tools.first?.hand == 1 && scene.picks.isEmpty,
+              "building: a pinch on a tile takes one in the hand, once")
+        check(scene.chest.claimed[1] && scene.usedGazes.contains(4), "building: ...and that pinch moves nothing")
+        scene.run(hand: scene.hand(at: away), seconds: 0.1)
+        scene.run(hand: scene.hand(at: away, pinching: true), seconds: 0.5, gaze: scene.look(at: SIMD3(0, 0.7, 0), id: 5))
+        check(scene.shared[1].pinching && !scene.usedGazes.contains(5), "building: a pinch elsewhere is the level's")
+        scene.run(hand: HandState(), seconds: 0, gaze: scene.look(at: scene.chest.tileCenter(.build(.eraser))!, id: 6))
+        check(scene.tools.last?.tool == .eraser && scene.tools.last?.hand == nil && scene.usedGazes.contains(6),
+              "building: a look at a tile and a pinch picks its tool")
+        scene.chest.building = false
+        scene.run(hand: HandState(), seconds: 0, gaze: scene.look(at: scene.chest.tileCenter(.build(.eraser))!, id: 7))
+        check(scene.tools.count == 2, "not until the level can be built on")
 
         print(failures == 0 ? "All passed" : "\(failures) failed")
         exit(failures == 0 ? 0 : 1)

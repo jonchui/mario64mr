@@ -336,7 +336,7 @@ final class ImmersiveRenderer: @unchecked Sendable {
         chest.building = buildLevel != nil
         let showChest = cartridge.isOpen && stage == 3 && gameFrame?.title == nil && chest.spawnable != 0
         if !showChest, chest.isOpen { chest.close() }
-        let taken = chest.update(window: cartridge.window, diorama: diorama?.center, show: showChest, hands: hands,
+        let taken = chest.update(window: cartridge.window, diorama: diorama?.base, show: showChest, hands: hands,
                                  gazes: gazes, eye: eyePosition, time: time, dt: dt)
         gazes.removeAll { taken.usedGazes.contains($0.id) }
         hands = chest.sharedHands(hands)  // (open, its pinches move nothing else)
@@ -347,7 +347,7 @@ final class ImmersiveRenderer: @unchecked Sendable {
         // (as the chest: once Mario's to play, not through the intro's letter)
         let showCharacters = cartridge.isOpen && stage == 3 && gameFrame?.title == nil && chest.spawnable != 0
         if !showCharacters, characters.isOpen { characters.close() }
-        let chosen = characters.update(window: cartridge.window, diorama: diorama?.center, show: showCharacters,
+        let chosen = characters.update(window: cartridge.window, diorama: diorama?.base, show: showCharacters,
                                        hands: hands, gazes: gazes, eye: eyePosition, time: time, dt: dt)
         gazes.removeAll { chosen.usedGazes.contains($0.id) }
         let figures = characters.gameFigures

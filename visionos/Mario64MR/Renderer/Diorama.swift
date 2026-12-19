@@ -25,8 +25,14 @@ final class Diorama {
     /// R1's zoom steps: the smallest, the middle (about 2 m across) and the largest
     static let zoomSteps: [Float] = [minScale, 1 / 8000, maxScale]
 
-    /// Where the base is: its centre on the table, and the table's height
-    private(set) var center: SIMD3<Float>
+    /// Where the base is, for what stands beside it (the treasure chest, the character button): its centre on the table,
+    /// and where your eyes were as you put it down, moved with it. Not where they are now: what's beside it on the table
+    /// stays there as you look about
+    struct Base {
+        var center: SIMD3<Float>, viewedFrom: SIMD3<Float>
+    }
+    private(set) var base: Base
+    var center: SIMD3<Float> { base.center }
     var table: Float { center.y }
     private var yaw: Float            // the level's turn about the base, radians
     private var scale = Diorama.minScale
@@ -64,7 +70,7 @@ final class Diorama {
     /// base's centre
     init(center: SIMD3<Float>, eye: SIMD3<Float>, camera: simd_float4x4, mario: SIMD3<Float>?,
          levelCenter: SIMD2<Float>?) {
-        self.center = center
+        base = Base(center: center, viewedFrom: eye)
         marioHeight = eye.y - 0.1
         anchor = mario.map { SIMD2($0.x, $0.z) } ?? .zero
         pivot = levelCenter ?? anchor
@@ -217,7 +223,8 @@ final class Diorama {
             // controller's stick in it turns and scales it
             let from = grips[i]!.from
             if let stick = controls[i]?.stick { turnAndZoom(stick, dt: dt) }
-            center += p - from
+            base.center += p - from
+            base.viewedFrom += p - from
             marioHeight += p.y - from.y
             grips[i]!.from = p
         }

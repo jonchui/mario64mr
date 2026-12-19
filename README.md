@@ -263,7 +263,8 @@ An Xbox controller paired with the headset works too (A = A, X / B = B, triggers
 - The level follows Mario up and down, keeping him about 10 cm below your eyes (as they were when you put it down),
   so you always see the ground under him: when he climbs a mountain it sinks into
   the table (whatever falls below the table is cut away), and when he goes down it rises off it.
-- The treasure chest sits on the table beside the base, on your right, and moves with it. What you take out of it
+- The treasure chest sits on the table beside the base, on your right as you put it down, and stays there as you move
+  about: it only moves with the base. What you take out of it
   goes into the level: pinch a tile and it's in your fingers over the level, to let go of where you like; touch a
   tile with a fingertip, or look at it and pinch, and it's put down near Mario. While the chest is open, pinches only
   take things out of it: close it to move the level, the window or Mario.

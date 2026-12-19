@@ -137,6 +137,14 @@ struct DioramaTest {
         step(diorama, right: pinch(at: lap), gazes: [look(6, at: lap, began: true)], mario: start)
         check(diorama.holding == [1], "any other still does")
 
+        print("Where you put it down from:")
+        diorama = risen(mario: start)
+        check(diorama.base.center == base && diorama.base.viewedFrom == eye, "kept")
+        step(diorama, right: pinch(at: away), mario: start)
+        step(diorama, right: pinch(at: away + SIMD3(0.1, 0.02, 0.05)), mario: start)
+        check(simd_distance(diorama.base.center, base + SIMD3(0.1, 0.02, 0.05)) < 1e-5, "the base moved by a hand")
+        check(simd_distance(diorama.base.viewedFrom - diorama.base.center, eye - base) < 1e-5, "it moves as far")
+
         print("The zoom button:")
         diorama = risen(mario: start)
         let small = simd_length(diorama.roomFromWorld().columns.0)

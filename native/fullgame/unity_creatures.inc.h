@@ -158,7 +158,11 @@ static int unity_creature_put_down(struct Object *o, const float from[3]) {
     float ground;
     if (!unity_creature_ground(o, o->oPosX, o->oPosY, o->oPosZ, &ground)) {
         if (!unity_creature_ground(o, o->oPosX, o->oPosY + CREATURE_SUNK, o->oPosZ, &ground)) {
-            unity_object_place(o, from);
+            /* (out of the treasure chest, it has been nowhere in the level: a step in front of Mario) */
+            s16 yaw = gMarioState->faceAngle[1];
+            float nearMario[3] = { gMarioState->pos[0] + sins(yaw) * 220.f, gMarioState->pos[1] + 60.f,
+                                   gMarioState->pos[2] + coss(yaw) * 220.f };
+            unity_object_place(o, unity_spawned(o) ? nearMario : from);
             o->oFloor = NULL;
             return 0;
         }

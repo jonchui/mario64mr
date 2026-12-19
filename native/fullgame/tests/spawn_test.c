@@ -33,6 +33,7 @@ float sm64unity_room_floor(float, float, float);
 int sm64unity_object_grab(float, float, float, float);
 int sm64unity_object_hold(float, float, float);
 void sm64unity_object_release(float, float, float);
+struct Object *unity_held_object(void);
 int sm64unity_object_hold_room(float, float, float);
 int sm64unity_object_release_room(float, float, float);
 int sm64unity_room_objects(float *, int);
@@ -415,6 +416,16 @@ int main(int argc, char **argv) {
     tick(0);
     CHECK(!(g->activeFlags & ACTIVE_FLAG_ACTIVE) || g->behavior != segmented_to_virtual(bhvGoomba), "the Goomba out there is gone");
     CHECK(sm64unity_room_objects(out, 16) == 0, "nothing out in the room");
+
+    printf("Let go of past the level's edge (a diorama's):\n");
+    CHECK(sm64unity_spawn_held(GOOMBA, 0, 20000, gMarioObject->oPosY + 300, 0) == 1, "made out there, held");
+    struct Object *dropped = unity_held_object();
+    ticks(5);
+    sm64unity_object_release(0, 0, 0);
+    tick(0);
+    CHECK((dropped->activeFlags & ACTIVE_FLAG_ACTIVE) && fabsf(dropped->oPosX - gMarioObject->oPosX) < 400
+              && fabsf(dropped->oPosZ - gMarioObject->oPosZ) < 400, "put down near Mario (%.0f %.0f from him)",
+          dropped->oPosX - gMarioObject->oPosX, dropped->oPosZ - gMarioObject->oPosZ);
 
     ticks(30);
     printf("%s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);

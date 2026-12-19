@@ -17,8 +17,8 @@ def build(source, folder):
     """A C program of a source file here with course_level.c, for this computer"""
     (folder / "course_builtin.inc.h").write_text(patch_sm64ex.course_builtin_h(HERE / "course/ridgeway.txt"))
     program = folder / source.stem
-    subprocess.run(["cc", "-std=gnu99", "-O1", "-w", f"-I{HERE}", f"-I{folder}", source, HERE / "course_level.c", "-lm",
-                    "-o", program], check=True)
+    subprocess.run(["cc", "-std=gnu99", "-O1", "-w", f"-I{HERE}", f"-I{folder}", source, HERE / "course_level.c",
+                    HERE / "course_edit.c", "-lm", "-o", program], check=True)
     return program
 
 

@@ -58,6 +58,7 @@ static struct CourseLevel course_level;
 static struct CourseMesh course_mesh;
 static int course_number, course_file_failed;
 static struct SpawnInfo course_spawns[COURSE_OBJECTS_MOST];
+static int course_spawn_count;
 static Vtx course_vertices[COURSE_QUADS_MOST * 4];
 Gfx course_dl[COURSE_QUADS_MOST * 2 + 16];
 /* (nothing yet as the castle's script runs, which copies it: course_open gives the area the level's own) */
@@ -248,14 +249,19 @@ static void course_make_objects(struct Area *area) {
         }
     }
     course_spawns[count - 1].next = from_script; /* (a level has two pipes at least) */
+    course_spawn_count = count;
     area->objectSpawnInfos = course_spawns;
 }
 
+static void course_folder(char *folder, int size) { snprintf(folder, size, "%s/courses", gCLIOpts.SavePath); }
+
+static void build_left(void); /* (unity_build.inc.h) */
 /* As an area of the level is loaded, before anything is read of it (load_area) */
 void course_open(struct Area *area) {
     char folder[1200];
+    build_left();
     if (gCurrLevelNum != LEVEL_CASTLE_GROUNDS || area->index != COURSE_AREA) return;
-    snprintf(folder, sizeof(folder), "%s/courses", gCLIOpts.SavePath);
+    course_folder(folder, sizeof(folder));
     course_number = course_level_open(folder, course.cleared, &course_level, &course_mesh, &course_file_failed);
     course_make_dl();
     course_make_collision();
@@ -263,7 +269,7 @@ void course_open(struct Area *area) {
     course_make_objects(area);
 }
 
-static void course_respawn(struct MarioState *m) {
+static void course_start_from_checkpoint(struct MarioState *m) {
     const s16 *at = course_level.checkpoints[course.checkpoint];
     vec3f_set(m->pos, at[0], at[1] + 300.f, 0.f);
     vec3f_set(m->vel, 0.f, 0.f, 0.f);
@@ -271,10 +277,14 @@ static void course_respawn(struct MarioState *m) {
     set_mario_action(m, ACT_FREEFALL, 0);
     mario_set_forward_vel(m, 0.f);
     m->peakHeight = m->pos[1];
-    m->hurtCounter += COURSE_FALL_HURT;
     vec3f_copy(m->marioObj->header.gfx.pos, m->pos);
     unity_skip_interpolation();
     course.camera.placed = 0;
+}
+
+static void course_respawn(struct MarioState *m) {
+    course_start_from_checkpoint(m);
+    m->hurtCounter += COURSE_FALL_HURT;
     course.falls++;
 }
 
@@ -291,9 +301,12 @@ static void course_line_up(void) {
 
 void course_begin(void) { bzero(&course, sizeof(course)); }
 
+static int building(void); /* (unity_build.inc.h) */
+static void build_hold_still(void);
 /* Each step, before Mario's own (bhvCourse, in the spawner list) */
 void course_step(void) {
     struct MarioState *m = gMarioState;
+    if (building()) { build_hold_still(); return; }
     if (!m || !m->marioObj || !course_rules(m)) return;
     course_line_up();
     if (course.shown < COURSE_TITLE_STEPS) course.shown++;

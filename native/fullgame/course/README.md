@@ -15,7 +15,8 @@ A level is a text file. Put it in the game's `sm64/courses` folder and go in the
 | `S` pipe in | `F` flag | `E` pipe out | `.` nothing |
 
 - One each of `S`, `F` and `E`. A blank line starts the next section, to the right.
-- At most 5 sections, each up to 20 wide and 24 high. Each section's third column must be ground (its checkpoint).
+- At most 5 sections, each up to 20 wide and 24 high. Each section's checkpoint is the ground in its third
+  column, or nearest to it.
 - Files are played in order of name, then Ridgeway. Clear one and go in again for the next. A new or changed file comes
   first, with no restart. If one can't be played, Ridgeway is, and `courses/errors.log` says why.
 

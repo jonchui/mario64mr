@@ -26,7 +26,6 @@ static void test_refusals(void) {
         { "no pipe out", ".S.F\n" GROUND, "pipe out" },
         { "too wide a section", ENDS GROUND "\n#####################\n", "over 20" },
         { "six sections", ENDS GROUND "\n####\n\n####\n\n####\n\n####\n\n####\n", "sections" },
-        { "a checkpoint over a gap", ENDS GROUND "\n##.#\n", "checkpoint" },
     };
     for (int i = 0; i < (int) (sizeof(cases) / sizeof(cases[0])); i++) {
         int played = course_level_parse(cases[i].text, &level);
@@ -40,6 +39,13 @@ static void test_reading(void) {
     check(level.cells[0][20] == '#' && level.cells[1][20] == '.', "on the same ground");
     check(level.checkpoint_count == 2 && level.checkpoints[1][1] == COURSE_CELL, "a checkpoint for each");
     check(course_level_parse(ENDS "######", &level), "no line end after the last line");
+}
+
+static void test_checkpoints(void) {
+    check(course_level_parse(ENDS GROUND "\n##.#\n", &level) && level.checkpoint_count == 2, "a section's third column over a gap");
+    check(level.checkpoints[1][0] == course_level_x(&level, 23) + COURSE_CELL / 2, "its checkpoint is the ground nearest to it");
+    check(course_level_parse(ENDS GROUND "\n..o\n\n###\n", &level) && level.checkpoint_count == 2, "a section with no ground has none");
+    check(level.checkpoints[1][0] == course_level_x(&level, 42) + COURSE_CELL / 2, "the next section's comes after");
 }
 
 static void test_building(void) {
@@ -69,6 +75,7 @@ static void test_building(void) {
 int main(void) {
     test_refusals();
     test_reading();
+    test_checkpoints();
     test_building();
     printf(failures ? "%d failed\n" : "all passed\n", failures);
     return failures != 0;

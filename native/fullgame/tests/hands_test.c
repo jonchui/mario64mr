@@ -183,7 +183,12 @@ int main(int argc, char **argv) {
     float dropped = p->oPosY;
     ticks(60);
     CHECK((p->activeFlags & ACTIVE_FLAG_ACTIVE) && p->oPosY < dropped - 100, "let go of, it falls (%.0f down)", dropped - p->oPosY);
-    CHECK(sm64unity_object_grab(t->oPosX, t->oPosY + 20, t->oPosZ, 30) == 0, "a Thwomp can't be pinched");
+    float thwompX = t->oPosX;
+    CHECK(sm64unity_object_grab(t->oPosX, t->oPosY + 20, t->oPosZ, 30) == 1, "so does one on a Thwomp");
+    for (int i = 0; i < 30; i++) { CHECK_QUIET(sm64unity_object_hold(thwompX - i * 10, t->oPosY + 20, t->oPosZ)); tick(0); }
+    sm64unity_object_release(0, 0, 0);
+    ticks(60);
+    CHECK(fabsf(t->oPosX - thwompX + 290) < 5, "it stamps where it was put down (%.0f along)", t->oPosX - thwompX);
 
     printf("Mario picked up and put down in the level (a diorama's):\n");
     struct MarioState *m = gMarioState;

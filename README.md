@@ -414,17 +414,18 @@ to pick it up and throw it (it lands on your tables), or pinch it with both hand
 again. (Launched with `-cartridge`, the game starts as the cartridge instead.) On
 the title screen, pinch Mario's face with both hands and pull, and pinch "PRESS START" (or press Start, or pinch with
 your palm up). Pinch Mario to pick him up, carry him out of the window and let go: he lands in your room and runs on
-it. A Goomba, a Koopa or another enemy or NPC pinched through the window can come out too: put it down on a table
-and it walks about there (on what the headset has scanned of your room), until you carry it back in or it walks back
-through the window. (Not bosses, racers, Thwomps, Piranha Plants or others on a scripted path.) To put your own label on the cartridge, copy a `label.png` or `label.jpg` into the app's folder
+it. Any enemy, boss or friend can be pinched through the window and moved about the level, and most can come out
+too: put one down on a table and it walks about there (on what the headset has scanned of your room), until you
+carry it back in or it walks back through the window. (Bowser, Wiggler, Whomps, Thwomps and
+others of several parts, or solid to stand on, stay in their levels; a Chain Chomp goes back to its post.) To put your own label on the cartridge, copy a `label.png` or `label.jpg` into the app's folder
 in the Files app (it wins over one from `--label`).
 Hold the window by its handle (or its lower part) down near a table and let go over the glowing circle: the level
 becomes a diorama on it. Look at it and pinch (anywhere, your hand can stay in your lap) to move it, up and down too,
 with both hands to turn and scale it; pinching its base works too. The gamepad's right stick (the arrow keys on a
 keyboard) turns it left / right and zooms it up / down, in place of the camera; click it in (R3, or C on a keyboard)
 to bring Mario back to the middle of the base (it then turns about him there). Press R1 (or V on a keyboard) to step
-its zoom: smallest, middle, largest, and round again. Pinch Mario himself to pick him up and
-put him down anywhere in the level (with no ground under him there, he goes back to where you picked him up).
+its zoom: smallest, middle, largest, and round again. Pinch Mario himself, or any enemy, boss or friend, to pick
+them up and put them down anywhere in the level (with no ground there, they go back to where you picked them up).
 Press the Digital Crown to end it: the window comes back in front of you (press it again for the flat window).
 With a DualSense: Cross = A, Square / Circle = B, L2 = Z, R2 = R, R1 = R (in a diorama, its zoom), L1 = L, right stick = C
 buttons; Options, Triangle, Share or the touchpad (clicked) = Start; set them in the options menu's Controls. A DualShock 4 is the same. `Documents/sm64/controllers.log` says what the game gets of them.

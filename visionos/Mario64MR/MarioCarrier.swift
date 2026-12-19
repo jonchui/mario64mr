@@ -49,6 +49,8 @@ final class MarioCarrier {
     private enum DioramaCarry { case none, carrying, lost }
     private var dioramaCarry = DioramaCarry.none
     private var dioramaPoint = SIMD3<Float>.zero  // (where he's carried to, in the level)
+    /// The hand whose pinch on a creature in a diorama has been tried (it's held, or wasn't there any more)
+    private var dioramaCreatureHand: Int?
     /// How far below the pinch he hangs there, game units (about his height: held by the top of his head)
     private static let dioramaHang: Float = 150
 
@@ -228,10 +230,20 @@ final class MarioCarrier {
         }
     }
 
-    /// A diorama: Mario is carried by `marioHand` (Diorama's) and put down where it lets go. Nothing to stand on, but
+    /// What a pinch can pick up in the level now: its middle (game units) and its size
+    static func creatures() -> [SIMD4<Float>] {
+        guard sm64unity_menu() == 0 else { return [] }
+        var out = [Float](repeating: 0, count: 4 * 256)
+        let count = Int(sm64unity_creatures(&out, 256))
+        return (0..<count).map { SIMD4(out[$0 * 4], out[$0 * 4 + 1], out[$0 * 4 + 2], out[$0 * 4 + 3]) }
+    }
+
+    /// A diorama: Mario is carried by `marioHand` (Diorama's) and put down where it lets go, and a creature by
+    /// `creatureHand`. Nothing to stand on, but
     /// your fingers over the level collect what they touch (coins, stars, 1-ups). What's taken out of the treasure chest beside it goes into the level: by a pinch, held at the
     /// pinch (in the level where your fingers are over it) and let go of there; by a look, near Mario
-    func touchDiorama(hands: [HandState], geometry g: RoomGeometry, marioHand: Int? = nil, picks: [ChestPick] = []) {
+    func touchDiorama(hands: [HandState], geometry g: RoomGeometry, marioHand: Int? = nil, creatureHand: Int? = nil,
+                      picks: [ChestPick] = []) {
         // (as reset, but what the chest gave a hand stays held, in the level)
         if held != nil || holdingInRoom || g.worldFromRoom == nil {
             let keep = holdingInRoom ? nil : holding
@@ -253,6 +265,12 @@ final class MarioCarrier {
         }
         func world(_ p: SIMD3<Float>) -> SIMD3<Float> { xyz(worldFromRoom * SIMD4(p, 1)) }
         carryInDiorama(marioHand.flatMap { hands.indices.contains($0) ? hands[$0] : nil }.map { world($0.steady) })
+        if let i = creatureHand, i != dioramaCreatureHand, hands.indices.contains(i), holding == nil {
+            // (it has moved since the hand was seen at it: twice as near as that will do)
+            let p = hands[i].pinch, at = world(p), reach = simd_distance(at, world(p + SIMD3(objectReach, 0, 0)))
+            if sm64unity_object_grab(at.x, at.y, at.z, reach) == 1 { holding = i }
+        }
+        dioramaCreatureHand = creatureHand
         Self.touch(hands, where: { _ in true }, world)
         for pick in picks {
             guard let i = pick.hand, i < hands.count, hands[i].tracked, holding == nil else {

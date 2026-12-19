@@ -38,9 +38,9 @@ struct DioramaTest {
         return diorama
     }
     static func step(_ diorama: Diorama, right: HandState = HandState(), gazes: [GazePinch] = [], mario: SIMD3<Float>,
-                     zoom: Bool = false) {
+                     creatures: [SIMD4<Float>] = [], zoom: Bool = false) {
         diorama.update(hands: [HandState(), right], gazes: gazes, cameraStick: .zero, recenter: false, cycleZoom: zoom,
-                       mario: mario, dt: frame)
+                       mario: mario, creatures: creatures, dt: frame)
     }
     static func inRoom(_ diorama: Diorama, _ p: SIMD3<Float>) -> SIMD3<Float> {
         let q = diorama.roomFromWorld() * SIMD4(p, 1)
@@ -98,6 +98,23 @@ struct DioramaTest {
         step(diorama, right: pinch(at: lap), mario: start)
         step(diorama, right: pinch(at: at), mario: start)
         check(diorama.marioHand == nil, "nor one that began elsewhere")
+
+        print("A creature:")
+        let boss = SIMD4<Float>(-3000, 400, 2000, 300), bossAt = { inRoom(diorama, SIMD3(boss.x, boss.y, boss.z)) }
+        diorama = risen(mario: start)
+        step(diorama, right: pinch(at: bossAt()), gazes: [look(4, at: bossAt(), began: true)], mario: start, creatures: [boss])
+        check(diorama.creatureHand == 1 && diorama.marioHand == nil && diorama.holding.isEmpty, "a pinch at it carries it, not the level")
+        let still = diorama.roomFromWorld()
+        for i in 0..<30 { step(diorama, right: pinch(at: bossAt() + SIMD3(0, Float(i) * 0.003, 0)), mario: start, creatures: []) }
+        check(diorama.creatureHand == 1 && unmoved(still, diorama.roomFromWorld()), "until it lets go, the level staying where it is")
+        step(diorama, mario: start, creatures: [boss])
+        check(diorama.creatureHand == nil, "then it's let go of")
+        diorama = risen(mario: start)
+        step(diorama, right: pinch(at: at), mario: start, creatures: [SIMD4(start.x + 700, start.y, start.z, 50)])
+        check(diorama.marioHand == 1 && diorama.creatureHand == nil, "Mario, nearer the pinch than one beside him, is the one carried")
+        diorama = risen(mario: start)
+        step(diorama, right: pinch(at: bossAt() + SIMD3(0.04, 0, 0)), mario: start, creatures: [boss])
+        check(diorama.creatureHand == nil, "a pinch 4 cm off it isn't at it")
 
         print("The zoom button:")
         let small = simd_length(diorama.roomFromWorld().columns.0)

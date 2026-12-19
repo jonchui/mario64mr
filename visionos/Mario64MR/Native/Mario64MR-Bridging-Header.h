@@ -51,6 +51,7 @@ int sm64unity_game_hands(const int16_t *triangles, int count);
 int sm64unity_game_hand_points(const float *points, int count, float radius);  // (unity_hands.inc.h: joints that touch)
 int sm64unity_object_grab(float x, float y, float z, float reach);  // (unity_hands.inc.h: pinch to pick up)
 int sm64unity_object_hold(float x, float y, float z);
+int sm64unity_creatures(float *out, int max);  // (unity_creatures.inc.h: what a pinch can pick up, x y z radius each)
 void sm64unity_object_release(float vx, float vy, float vz);
 // (unity_room_objects.inc.h: what a pinch picked up, carried out into the room and living there; room game units)
 int sm64unity_object_hold_room(float x, float y, float z);

@@ -389,16 +389,17 @@ final class ImmersiveRenderer: @unchecked Sendable {
                 let padLayout = link.current.padLayout
                 diorama.update(hands: windowHands, gazes: gazes, cameraStick: GamePad.cameraStick(),
                                recenter: padLayout.map(GamePad.centrePressed) ?? false,
-                               cycleZoom: padLayout.map(GamePad.zoomPressed) ?? false, mario: gameFrame?.mario, dt: dt, controls: controls)
+                               cycleZoom: padLayout.map(GamePad.zoomPressed) ?? false, mario: gameFrame?.mario,
+                               creatures: link.current.creatures, dt: dt, controls: controls)
                 if let gameFrame, let mario = gameFrame.mario, gameFrame.area != dioramaArea {
                     // Another level or area (out of the star select into a course, back to the castle, through a
                     // door, or into the game from its file select): it rises again, on Mario
                     diorama.newLevel(mario: mario, levelCenter: gameFrame.levelCenter())
                     dioramaArea = gameFrame.area
                 }
-                // (hands are for the base, not the game; but one holding Mario, or what it took out of the chest, for
+                // (hands are for the base, not the game; but one holding Mario or a creature, or what it took out of the chest, for
                 // the game)
-                for i in hands.indices where !(i < 2 && chest.claimed[i]) && i != diorama.marioHand { hands[i].pinching = false }
+                for i in hands.indices where !(i < 2 && chest.claimed[i]) && !diorama.carries(i) { hands[i].pinching = false }
                 for i in hands.indices where i < 2 && characters.claimed[i] { hands[i].pinching = false }
             }
         } else {
@@ -476,11 +477,12 @@ final class ImmersiveRenderer: @unchecked Sendable {
         let busy = cartridge.holding.union(diorama?.holding ?? []).intersection(controls.keys)
         let dioramaForward = windowed ? nil : diorama?.forwardInWorld(eyeForward: lookForward)
         let marioHand = windowed ? nil : diorama?.marioHand
+        let creatureHand = windowed ? nil : diorama?.creatureHand
         link.update { [hands] in
             $0.head = SIMD3(headInView.x, headInView.y, headInView.z); $0.up = up
             $0.facing = SIMD2(levelBack.x, levelBack.z)
             $0.geometry = geometry; $0.hands = hands; $0.dioramaForward = dioramaForward; $0.busy = busy
-            $0.marioHand = marioHand
+            $0.marioHand = marioHand; $0.creatureHand = creatureHand
             $0.picks += picks; $0.chest = chestPose; $0.figures = figures
             if let pick = chosen.pick { $0.characterPick = Int32(pick); $0.character = Int32(pick) }
         }
@@ -1097,7 +1099,7 @@ extension ImmersiveRenderer {
         link.update {
             $0.head = SIMD3(headInView.x, headInView.y, headInView.z); $0.up = up
             $0.facing = SIMD2(levelBack.x, levelBack.z)
-            $0.geometry = geometry; $0.hands = []; $0.marioHand = nil; $0.dioramaForward = forward; $0.busy = []; $0.chest = nil; $0.figures = []
+            $0.geometry = geometry; $0.hands = []; $0.marioHand = nil; $0.creatureHand = nil; $0.dioramaForward = forward; $0.busy = []; $0.chest = nil; $0.figures = []
         }
 
         let mesh = roomMesh.withLockUnchecked { $0 }
@@ -1184,6 +1186,10 @@ final class RoomLink: @unchecked Sendable {
         var dioramaForward: SIMD3<Float>?
         /// In a diorama: the hand carrying Mario (Diorama.marioHand)
         var marioHand: Int?
+        /// ...and the one carrying a creature (Diorama.creatureHand)
+        var creatureHand: Int?
+        /// (from the game, in a diorama) what a pinch can pick up: its middle in the game's world, and its size
+        var creatures: [SIMD4<Float>] = []
         /// The Sense controllers (by side, 0 left, 1 right) whose grip holds the cartridge, the window or the base:
         /// their stick and trigger work it, not the game
         var busy: Set<Int> = []

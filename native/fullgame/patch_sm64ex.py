@@ -861,7 +861,7 @@ Gfx *geo_offset_klepto_held_object(""")
     (root / "src/pc/stage_mosaic.inc.h").write_text(stage_gen.mosaic_c())
     for name in ("stage_disc.inc.c", "stage_disc_geo.inc.c"):
         shutil.copy2(HERE / name, root / grounds / "areas/2" / name)
-    for name in ("unity_bridge.h", "unity_bridge.c", "unity_mr.c", "unity_room.inc.h", "unity_hands.inc.h", "unity_room_objects.inc.h", "unity_spawn.inc.h", "unity_chest.inc.h", "unity_marios.inc.h", "unity_stage.inc.h", "unity_course.inc.h", "unity_rails.inc.h", "course_level.h", "course_level.c", "unity_character.inc.h", "unity_options.h", "unity_options.inc.h"):
+    for name in ("unity_bridge.h", "unity_bridge.c", "unity_mr.c", "unity_room.inc.h", "unity_hands.inc.h", "unity_creatures.inc.h", "unity_room_objects.inc.h", "unity_spawn.inc.h", "unity_chest.inc.h", "unity_marios.inc.h", "unity_stage.inc.h", "unity_course.inc.h", "unity_rails.inc.h", "course_level.h", "course_level.c", "unity_character.inc.h", "unity_options.h", "unity_options.inc.h"):
         shutil.copy2(HERE / name, root / "src/pc" / name)
     (root / "baserom.us.z64").write_bytes(rom)
     # Sequence zero is authored as data-only assembly upstream. Read its exact

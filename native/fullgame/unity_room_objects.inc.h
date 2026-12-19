@@ -155,7 +155,10 @@ void unity_room_objects_warped(void) {
 void unity_object_update(void) {
     struct Object *o = gCurrentObject;
     struct UnityRoomObject *r = unity_room_slot(o);
-    if (!r) { cur_obj_update(); return; }
+    if (!r) {
+        if (!unity_creature_kept_still(o)) cur_obj_update();
+        return;
+    }
     if (o != unity_held_obj && !unity_room_floor(o->oPosX, o->oPosY, o->oPosZ, NULL)) {
         /* (off the edge of what the room has scanned: back into the game, as Mario goes) */
         unity_room_object_put_back(r, r->from);
@@ -217,11 +220,12 @@ int unity_graph_in_room(struct GraphNodeObject *node) {
 /* ---- Carried out, put down, picked up, gone back in ---- */
 
 /* Where the pinch holding it is now, out in the room (room game units). 1 while it holds something, 0 once it is gone,
- * -1 if it couldn't go out (no room scanned yet, or the room full): still held, in the game */
+ * -1 if it couldn't go out (no room scanned yet, the room full, or it can't leave its level): still held, in the game */
 EXPORT int sm64unity_object_hold_room(float x, float y, float z) {
     if (!unity_still_held()) return 0;
     struct Object *o = unity_held_obj;
     if (!unity_room_slot(o)) {
+        if (unity_creature_is(o, CREATURE_LEVEL_ONLY)) return -1;
         if (unity_room_surface_count() == 0 || !unity_room_object_take(o, unity_held_from)) return -1;
         /* (held by its top, as it hangs from the pinch out there) */
         float height = o->hitboxHeight > 40.f ? o->hitboxHeight : 40.f;

@@ -14,7 +14,8 @@
  * - Pinch to pick up: the host grabs the enemy or NPC nearest a pinch (sm64unity_object_grab), holds it at the pinch
  *   (sm64unity_object_hold) and lets go of it, thrown with the hand (sm64unity_object_release).
  *
- * Bosses, racers and others with scripted paths are left alone, as are platforms, poles and anything Mario holds. */
+ * Your palm leaves bosses, racers and others with scripted paths alone; a pinch picks up any of them
+ * (unity_creatures.inc.h). Platforms, poles and anything Mario holds are left alone by both. */
 #include "game/interaction.h"
 #include "engine/math_util.h"
 
@@ -461,6 +462,7 @@ static float unity_held_offset[3], unity_held_at[3]; /* (where it is from the pi
 static s16 unity_held_level, unity_held_area;
 
 /* Still there to hold? (killed, collected, unloaded, or another level: let go of) */
+struct Object *unity_held_object(void) { return unity_held_obj; } /* (the tests') */
 static int unity_still_held(void) {
     struct Object *o = unity_held_obj;
     if (!o) return 0;
@@ -472,10 +474,13 @@ static int unity_still_held(void) {
     return 1;
 }
 
+static void unity_object_place(struct Object *o, const float p[3]);
+#include "unity_creatures.inc.h"
+
 /* How far a pinch is outside an object's hitbox (a cylinder) */
 static float unity_pinch_distance(struct Object *o, float x, float y, float z) {
-    float radius = o->hitboxRadius > 40.f ? o->hitboxRadius : 40.f;
-    float height = o->hitboxHeight > 40.f ? o->hitboxHeight : 40.f;
+    float radius, height;
+    unity_pinch_size(o, &radius, &height);
     float bottom = o->oPosY - o->hitboxDownOffset, top = bottom + height;
     float dx = x - o->oPosX, dz = z - o->oPosZ;
     float across = sqrtf(dx * dx + dz * dz) - radius;
@@ -490,25 +495,20 @@ static void unity_hold(struct Object *o, float x, float y, float z) {
     unity_held_at[0] = x; unity_held_at[1] = y; unity_held_at[2] = z;
 }
 
-/* A pinch at (x, y, z), game coordinates: picks up the enemy or NPC nearest it, its hitbox within reach of it.
+/* A pinch at (x, y, z), game coordinates: picks up the creature nearest it (unity_creatures), within reach of it.
  * 1 if it picked one up */
 EXPORT int sm64unity_object_grab(float x, float y, float z, float reach) {
     if (!isfinite(x) || !isfinite(y) || !isfinite(z) || !isfinite(reach) || unity_room_depth) return 0;
     if (!UNITY_HANDS_CARRY || !gMarioObject || unity_mario_carried() || unity_still_held()) return 0;
-    /* (surfaces: only what came out of the treasure chest, a power-up box: unity_carryable. The level's own list
-     * (coins, stars, the like): only what came out of the chest too, a Koopa shell) */
-    static const int lists[] = { OBJ_LIST_PUSHABLE, OBJ_LIST_GENACTOR, OBJ_LIST_DESTRUCTIVE, OBJ_LIST_DEFAULT, OBJ_LIST_SURFACE,
-                                 OBJ_LIST_LEVEL };
     struct Object *best = NULL;
     float bestDistance = reach;
-    for (int l = 0; l < (int) (sizeof(lists) / sizeof(lists[0])); l++) {
-        struct ObjectNode *head = &gObjectLists[lists[l]];
+    for (int l = 0; l < UNITY_CREATURE_LISTS; l++) {
+        struct ObjectNode *head = &gObjectLists[unity_creature_lists[l]];
         for (struct ObjectNode *node = head->next; node != head; node = node->next) {
-            struct Object *o = (struct Object *) node;
-            if (!unity_object_usable(o) || !unity_carryable(o)) continue;
-            if (lists[l] == OBJ_LIST_LEVEL && !unity_spawned(o)) continue;
+            struct Object *o = (struct Object *) node, *whole = unity_pinched(o);
+            if (!whole) continue;
             float distance = unity_pinch_distance(o, x, y, z);
-            if (distance <= bestDistance) { bestDistance = distance; best = o; }
+            if (distance <= bestDistance) { bestDistance = distance; best = whole; }
         }
     }
     if (!best) return 0;
@@ -539,6 +539,7 @@ EXPORT void sm64unity_object_release(float vx, float vy, float vz) {
         unity_room_object_bring_in(o, unity_held_from);
         return;
     }
+    if (!unity_creature_put_down(o, unity_held_from)) return;
     if (!isfinite(vx) || !isfinite(vy) || !isfinite(vz)) return;
     float along = sqrtf(vx * vx + vz * vz);
     o->oVelY = vy > 60.f ? 60.f : vy;

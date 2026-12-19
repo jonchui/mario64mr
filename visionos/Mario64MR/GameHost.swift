@@ -198,7 +198,10 @@ final class GameHost {
             } else if room.on, let geometry = room.geometry, geometry.diorama {
                 let picks = room.picks
                 if !picks.isEmpty { self.room.update { $0.picks.removeFirst(min(picks.count, $0.picks.count)) } }
-                carrier.touchDiorama(hands: room.hands, geometry: geometry, marioHand: room.marioHand, picks: picks)
+                carrier.touchDiorama(hands: room.hands, geometry: geometry, marioHand: room.marioHand,
+                                     creatureHand: room.creatureHand, picks: picks)
+                let creatures = MarioCarrier.creatures()
+                self.room.update { $0.creatures = creatures }
             } else {
                 carrier.reset()
             }

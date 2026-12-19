@@ -274,10 +274,14 @@ int main(int argc, char **argv) {
     ticks(30);
     CHECK(slap(g, g->oPosX, g->oPosY, g->oPosZ), "back in the game, a slap squashes it");
 
-    printf("Excluded: a Thwomp can't be pinched\n");
+    printf("A Thwomp, solid to stand on, stays in the level:\n");
     struct Object *t = spawn(bhvThwomp, MODEL_NONE, 0, -900);
     ticks(2);
-    CHECK(sm64unity_object_grab(t->oPosX, t->oPosY + 20, t->oPosZ, 30) == 0, "not picked up");
+    CHECK(sm64unity_object_grab(t->oPosX, t->oPosY + 20, t->oPosZ, 30) == 1, "picked up");
+    CHECK(sm64unity_object_hold_room(1450, 700, 0) == -1 && !unity_object_in_room(t), "not out of the window");
+    sm64unity_object_release(0, 0, 0);
+    t->activeFlags = 0;
+    ticks(2);
 
     printf("The Cheats menu's hand switches, off:\n");
     gUnityHandCheats[UNITY_HAND_PICK_UP] = 0;

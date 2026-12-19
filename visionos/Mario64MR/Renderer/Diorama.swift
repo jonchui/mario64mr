@@ -12,7 +12,7 @@ import simd
 ///   it (up / down); clicked in (R3), it brings Mario back to the base's centre, and from then on it turns about
 ///   there. R1 (GamePad.zoomPressed) steps its zoom: smallest, middle, largest, and round again. It ends with the room (the Digital Crown).
 /// - Pinch Mario himself and he's carried (marioHand; MarioCarrier puts him where the hand is), the level staying
-///   as it is meanwhile.
+///   as it is meanwhile. So is any creature, a boss too (creatureHand).
 /// - It goes on through the whole game: out of a level (the star select, the title, the file select) the game's in a
 ///   window where you look (ImmersiveRenderer.screenWindow), the level gone meanwhile; into the next, and from level
 ///   to level and area to area, each rises out of the base again with Mario at its centre (newLevel).
@@ -47,6 +47,10 @@ final class Diorama {
     private var wasPinching = [false, false]
     /// The hand whose pinch carries Mario (0 left, 1 right): it doesn't move the level
     private(set) var marioHand: Int?
+    /// The hand whose pinch carries a creature
+    private(set) var creatureHand: Int?
+    /// How near a pinch has to be to a creature, metres (besides its own size)
+    private static let creatureReach: Float = 0.015
     /// How near a pinch has to be to him, metres (more as he's drawn bigger), and half his height, game units
     private static let marioReach: Float = 0.04, marioHalfHeight: Float = 80
 
@@ -123,7 +127,7 @@ final class Diorama {
     var holding: Set<Int> { Set(grips.keys) }
 
     func update(hands: [HandState], gazes: [GazePinch], cameraStick: SIMD2<Float>, recenter: Bool, cycleZoom: Bool = false,
-                mario: SIMD3<Float>?, dt: Float, controls: [Int: ControllerControl] = [:]) {
+                mario: SIMD3<Float>?, creatures: [SIMD4<Float>] = [], dt: Float, controls: [Int: ControllerControl] = [:]) {
         appear = min(1, appear + dt / 0.8)
         // (carried, he's where the hand is: a level that followed him would sink from under it)
         if let mario, marioHand == nil {  // (follow his height smoothly: jumps barely move it)
@@ -164,11 +168,11 @@ final class Diorama {
             let held = grip.gaze.map { gazeById[$0] != nil } ?? (hands[i].tracked && hands[i].pinching)
             if !held { grips[i] = nil; twoFrom = nil }
         }
-        carryMario(hands: hands, mario: mario)
+        carry(hands: hands, mario: mario, creatures: creatures)
         // Take hold: pinching the base
         for (i, hand) in hands.enumerated() {
             let pinching = hand.tracked && hand.pinching
-            if pinching && !wasPinching[i] && grips[i] == nil && marioHand != i {
+            if pinching && !wasPinching[i] && grips[i] == nil && !carries(i) {
                 let p = hand.pinch, flat = SIMD2(p.x - center.x, p.z - center.z)
                 if simd_length(flat) < Self.radius + 0.06, abs(p.y - table) < 0.12 {
                     grips[i] = Grip(from: p, gaze: nil); twoFrom = nil
@@ -180,8 +184,8 @@ final class Diorama {
         for gaze in gazes where gaze.began {
             guard grips.count == 1 || hit(origin: gaze.origin, direction: gaze.direction) else { continue }
             // (which hand: as the system says, else the tracked pinch nearest it, else whichever is free)
-            guard let i = gaze.hand(in: hands) ?? (0..<2).first(where: { grips[$0] == nil && $0 != marioHand }),
-                  grips[i]?.gaze == nil, i != marioHand else { continue }
+            guard let i = gaze.hand(in: hands) ?? (0..<2).first(where: { grips[$0] == nil && !carries($0) }),
+                  grips[i]?.gaze == nil, !carries(i) else { continue }
             guard let from = hands[i].tracked ? hands[i].pinch : gaze.position else { continue }
             grips[i] = Grip(from: from, gaze: gaze.id); twoFrom = nil
         }
@@ -207,19 +211,38 @@ final class Diorama {
         }
     }
 
-    /// A pinch that begins at Mario picks him up, until it ends. (The system may have said first that it was one
-    /// looking at the level: the level is let go of)
-    private func carryMario(hands: [HandState], mario: SIMD3<Float>?) {
-        if let i = marioHand, !(hands[i].tracked && hands[i].pinching) { marioHand = nil }
-        guard marioHand == nil, let mario else { return }
-        let middle = roomFromWorld() * SIMD4(mario.x, mario.y + Self.marioHalfHeight, mario.z, 1)
-        let at = SIMD3(middle.x, middle.y, middle.z), reach = Self.marioReach + Self.marioHalfHeight * scale
-        for (i, hand) in hands.enumerated() where hand.tracked && hand.pinching && !wasPinching[i] {
-            guard hand.grabsMario, !hand.palmUp, simd_distance(hand.pinch, at) < reach else { continue }
-            marioHand = i
+    /// Does hand `i` carry something in the level, rather than the level?
+    func carries(_ i: Int) -> Bool { i == marioHand || i == creatureHand }
+
+    /// A pinch that begins at Mario or a creature (the game world's middle of it and its size) picks up the nearest
+    /// of them, until it ends. (The system may have said first that it was one looking at the level: the level is let
+    /// go of)
+    private func carry(hands: [HandState], mario: SIMD3<Float>?, creatures: [SIMD4<Float>]) {
+        func ended(_ i: Int) -> Bool { !(hands[i].tracked && hands[i].pinching) }
+        if let i = marioHand, ended(i) { marioHand = nil }
+        if let i = creatureHand, ended(i) { creatureHand = nil }
+        let roomFromWorld = roomFromWorld()
+        /// How far a pinch is from something's edge, metres
+        func distance(_ pinch: SIMD3<Float>, to middle: SIMD3<Float>, size: Float) -> Float {
+            let p = roomFromWorld * SIMD4(middle, 1)
+            return max(0, simd_distance(pinch, SIMD3(p.x, p.y, p.z)) - size * scale)
+        }
+        for (i, hand) in hands.enumerated() where hand.tracked && hand.pinching && !wasPinching[i] && !hand.palmUp {
+            guard !carries(i) else { continue }
+            var toMario = Float.infinity
+            if marioHand == nil, hand.grabsMario, let mario {
+                let d = distance(hand.pinch, to: mario + SIMD3(0, Self.marioHalfHeight, 0), size: Self.marioHalfHeight)
+                if d < Self.marioReach { toMario = d }
+            }
+            var toCreature = Float.infinity
+            if creatureHand == nil {
+                let d = creatures.map { distance(hand.pinch, to: SIMD3($0.x, $0.y, $0.z), size: $0.w) }.min() ?? .infinity
+                if d < Self.creatureReach { toCreature = d }
+            }
+            guard min(toMario, toCreature) < .infinity else { continue }
+            if toMario <= toCreature { marioHand = i } else { creatureHand = i }
             grips[i] = nil
             twoFrom = nil
-            return
         }
     }
 
